@@ -1,15 +1,15 @@
 package io.github.seenings.address.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import io.github.seenings.address.po.ProvincePO;
 import io.github.seenings.address.service.ProvinceService;
 import io.github.seenings.core.util.CollUtil;
 import lombok.AllArgsConstructor;
-import org.apache.ibatis.annotations.Mapper;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
+import org.jooq.impl.SQLDataType;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collections;
@@ -18,21 +18,32 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
+
 /**
  * ProvincePOServiceImpl
  *
  * @author chixuehui
  * @since 2022-10-16
  */
-@Mapper
-interface ProvincePOMapper extends BaseMapper<ProvincePO> {
-}
-
 @AllArgsConstructor
 @Repository
 public class ProvincePOServiceImpl implements ProvinceService {
+    /**
+     * 数据表元数据
+     */
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = table("province");
+        public static final Field<Integer> ID = field("id", SQLDataType.INTEGER.generatedByDefaultAsIdentity());
+        public static final Field<String> CODE = field("code", String.class);
+        public static final Field<String> NAME = field("name", String.class);
+    }
 
-    private ProvincePOMapper provincePOMapper;
+    /**
+     * 数据库操作上下文
+     */
+    private DSLContext dslContext;
 
     @Override
     public Map<Integer, String> idToName(Set<Integer> ids) {
@@ -40,15 +51,12 @@ public class ProvincePOServiceImpl implements ProvinceService {
         if (cn.hutool.core.collection.CollUtil.isEmpty(list)) {
             return Collections.emptyMap();
         }
-        SFunction<ProvincePO, String> getValue = ProvincePO::getName;
-        SFunction<ProvincePO, Integer> getKey = ProvincePO::getId;
         return ListUtil.partition(list, 500).stream()
-                .flatMap(subs ->
-                        provincePOMapper.selectList(new LambdaQueryWrapper<ProvincePO>()
-                                        .in(getKey, subs)
-                                        .select(getKey, getValue))
-                                .stream())
-                .collect(Collectors.toMap(getKey, getValue, (o1, o2) -> o2));
+                .flatMap(subs -> dslContext.select(Meta.ID, Meta.NAME)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.ID.in(subs))
+                        .fetchInto(ProvincePO.class).stream())
+                .collect(Collectors.toMap(ProvincePO::getId, ProvincePO::getName, (o1, o2) -> o2));
     }
 
     @Override
@@ -58,22 +66,22 @@ public class ProvincePOServiceImpl implements ProvinceService {
             return Collections.emptyMap();
         }
         return ListUtil.partition(list, 100).stream()
-                .flatMap(subs -> provincePOMapper.selectList(new LambdaQueryWrapper<ProvincePO>()
-                                .in(ProvincePO::getCode, subs)
-                                .select(ProvincePO::getCode, ProvincePO::getId))
-                        .stream())
+                .flatMap(subs -> dslContext.select(Meta.CODE, Meta.ID)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.CODE.in(subs))
+                        .fetchInto(ProvincePO.class).stream())
                 .collect(Collectors.toMap(ProvincePO::getCode, ProvincePO::getId));
     }
 
     @Override
     public List<Map.Entry<String, String>> listAll() {
-        List<ProvincePO> list = provincePOMapper.selectList(new QueryWrapper<ProvincePO>()
-                .lambda()
-                .select(ProvincePO::getCode, ProvincePO::getName)
-                .orderByAsc(ProvincePO::getCode));
-        return list.stream().map(n -> Map.entry(n.getCode(), n.getName())).collect(Collectors.toList());
+        return dslContext.select(Meta.CODE, Meta.NAME)
+                .from(Meta.TABLE_NAME)
+                .orderBy(Meta.CODE.asc())
+                .fetchInto(ProvincePO.class).stream()
+                .map(n -> Map.entry(n.getCode(), n.getName()))
+                .collect(Collectors.toList());
     }
-
 
     /// 根据省会名获取省会代码
     ///
@@ -81,11 +89,15 @@ public class ProvincePOServiceImpl implements ProvinceService {
     /// @return 省会名对应省会代码
     @Override
     public Map<String, String> provinceNameToProvinceCode(Set<String> provinceNames) {
-        return ListUtil.partition(cn.hutool.core.collection.ListUtil.toList(provinceNames), 500).stream()
-                .flatMap(subs -> provincePOMapper.selectList(new LambdaQueryWrapper<ProvincePO>()
-                                .in(ProvincePO::getName, subs)
-                                .select(ProvincePO::getName, ProvincePO::getCode))
-                        .stream())
+        List<String> list = ListUtil.toList(provinceNames);
+        if (cn.hutool.core.collection.CollUtil.isEmpty(list)) {
+            return Collections.emptyMap();
+        }
+        return ListUtil.partition(list, 500).stream()
+                .flatMap(subs -> dslContext.select(Meta.NAME, Meta.CODE)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.NAME.in(subs))
+                        .fetchInto(ProvincePO.class).stream())
                 .collect(Collectors.toMap(ProvincePO::getName, ProvincePO::getCode));
     }
 }

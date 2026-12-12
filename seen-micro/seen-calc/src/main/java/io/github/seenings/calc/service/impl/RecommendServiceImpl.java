@@ -91,9 +91,9 @@ public class RecommendServiceImpl implements RecommendService {
         Integer currentCityId = httpUserCurrentResidenceService
                 .userIdToCityId(Collections.singleton(userId))
                 .get(userId);
-        for (int i = 0; i < count; i++) {
+        for (int current = 1; current <= count; current++) {
             //硬性条件
-            List<Long> mandatoryRecommendUserIds = mandatoryRecommendUser(recommendSex, i, size);
+            List<Long> mandatoryRecommendUserIds = mandatoryRecommendUser(recommendSex, current, size);
             //软性条件
             List<Long> okList = softRecommendUser(userId, mandatoryRecommendUserIds, currentCityId);
             // 本次结果有用户
@@ -107,9 +107,9 @@ public class RecommendServiceImpl implements RecommendService {
         }
         //如果没找够，剔除软性条件来找
         if (resultList.size() < size) {
-            for (int i = 0; i < count; i++) {
+            for (int current = 1; current <= count; current++) {
                 //硬性条件
-                List<Long> okList = mandatoryRecommendUser(recommendSex, i, size);
+                List<Long> okList = mandatoryRecommendUser(recommendSex, current, size);
                 // 本次结果有用户
                 if (!okList.isEmpty()) {
                     resultList = ListUtils.union(resultList, okList);

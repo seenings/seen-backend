@@ -112,39 +112,6 @@ create table if not exists user_info
     comment '用户信息';
 
 
-create table if not exists zone
-(
-    id          int auto_increment comment '自增ID'
-        primary key,
-    user_id     bigint                                not null comment '哪个用户发的空间',
-    update_time datetime default CURRENT_TIMESTAMP not null comment '更新时间'
-)
-    comment '空间';
-
-create table if not exists zone_content
-(
-    id              int auto_increment comment '自增ID'
-        primary key,
-    zone_id         int                                not null comment '空间ID',
-    content_type_id int                                not null comment '内容类型：1文本，2图片，3语音，4视频',
-    content_id      int                                null comment '内容ID',
-    update_time     datetime default CURRENT_TIMESTAMP not null comment '修改时间',
-    create_time     datetime default CURRENT_TIMESTAMP not null comment '创建时间'
-)
-    comment '空间内容';
-
-create table if not exists zone_reply
-(
-    id              int auto_increment comment '自增ID'
-        primary key,
-    zone_id         int                                not null comment '回复哪一条空间',
-    user_id         bigint                                not null comment '发送用户',
-    reply_id        int      default 0                 not null comment '回复哪一条空间回复，默认为0代表不是回复',
-    zone_content_id int                                not null comment '回复的内容ID',
-    update_time     datetime default CURRENT_TIMESTAMP not null comment '更新时间'
-)
-    comment '空间回复';
-
 create table if not exists seen.tag
 (
     id            int auto_increment comment '自增ID'

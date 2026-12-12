@@ -1,8 +1,5 @@
 package io.github.seenings.chat.po;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 import lombok.experimental.Accessors;
 
@@ -11,14 +8,12 @@ import java.time.LocalDateTime;
 /**
  * 聊天历史记录
  */
-@TableName(value = "chat_history")
 @Data
 @Accessors(chain = true)
 public class ChatHistoryPO {
     /**
      * ID
      */
-    @TableId(type = IdType.AUTO)
     private Integer id;
 
     /**

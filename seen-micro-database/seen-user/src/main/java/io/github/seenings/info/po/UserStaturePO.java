@@ -1,8 +1,5 @@
 package io.github.seenings.info.po;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
 
 import java.time.LocalDateTime;
 
@@ -12,14 +9,12 @@ import lombok.experimental.Accessors;
 /**
  * 用户身高
  */
-@TableName(value = "user_stature")
 @Data
 @Accessors(chain = true)
 public class UserStaturePO {
     /**
      * 自增ID
      */
-    @TableId(type = IdType.AUTO)
     private Integer id;
 
     /**

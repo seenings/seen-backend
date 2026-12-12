@@ -1,14 +1,16 @@
 package io.github.seenings.info.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import io.github.seenings.core.util.CollUtil;
 import io.github.seenings.info.po.UserPO;
 import io.github.seenings.info.service.UserService;
+import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.ibatis.annotations.Mapper;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
+import org.jooq.impl.SQLDataType;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -18,19 +20,33 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
+
 /**
  * UserPOServiceImpl
  *
  * @author chixuehui
  * @since 2023-02-11
  */
-@Mapper
-interface UserPOMapper extends BaseMapper<UserPO> {
-}
-
 @Slf4j
 @Service
-public class UserPOServiceImpl extends ServiceImpl<UserPOMapper, UserPO> implements UserService {
+@AllArgsConstructor
+public class UserPOServiceImpl implements UserService {
+    /**
+     * 数据表元数据
+     */
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = table("user");
+        public static final Field<Long> ID = field("id", SQLDataType.BIGINT.generatedByDefaultAsIdentity());
+        public static final Field<String> PHONE = field("phone", String.class);
+        public static final Field<LocalDateTime> UPDATE_TIME = field("update_time", LocalDateTime.class);
+    }
+
+    /**
+     * 数据库操作上下文
+     */
+    private DSLContext dslContext;
 
     @Override
     public Map<Long, String> userIdToPhoneNumber(Set<Long> userIds) {
@@ -39,10 +55,10 @@ public class UserPOServiceImpl extends ServiceImpl<UserPOMapper, UserPO> impleme
             return Collections.emptyMap();
         }
         return ListUtil.partition(list, 500).stream()
-                .flatMap(subs -> list(new LambdaQueryWrapper<UserPO>()
-                        .in(UserPO::getId, subs)
-                        .select(UserPO::getId, UserPO::getPhone))
-                        .stream())
+                .flatMap(subs -> dslContext.select(Meta.ID, Meta.PHONE)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.ID.in(subs))
+                        .fetchInto(UserPO.class).stream())
                 .collect(Collectors.toMap(UserPO::getId, UserPO::getPhone));
     }
 
@@ -53,21 +69,24 @@ public class UserPOServiceImpl extends ServiceImpl<UserPOMapper, UserPO> impleme
             return Collections.emptyMap();
         }
         return ListUtil.partition(list, 500).stream()
-                .flatMap(subs -> list(new LambdaQueryWrapper<UserPO>()
-                        .in(UserPO::getPhone, subs)
-                        .select(UserPO::getId, UserPO::getPhone))
-                        .stream())
+                .flatMap(subs -> dslContext.select(Meta.ID, Meta.PHONE)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.PHONE.in(subs))
+                        .fetchInto(UserPO.class).stream())
                 .collect(Collectors.toMap(UserPO::getPhone, UserPO::getId));
     }
 
     @Override
     public Long set(String phoneNumber) {
         Long userId = phoneNumberToUserId(Collections.singleton(phoneNumber)).get(phoneNumber);
-        UserPO po = new UserPO().setPhone(phoneNumber).setUpdateTime(LocalDateTime.now());
         if (userId == null) {
-            save(po);
-            log.info("{}", po);
-            return po.getId();
+            Long id = dslContext.insertInto(Meta.TABLE_NAME)
+                    .set(Meta.PHONE, phoneNumber)
+                    .set(Meta.UPDATE_TIME, LocalDateTime.now())
+                    .returningResult(Meta.ID)
+                    .fetchOptional().map(r -> r.get(Meta.ID)).orElse(null);
+            log.info("{}", new UserPO().setId(id).setPhone(phoneNumber));
+            return id;
         } else {
             // 已存在该电话号码
             return userId;

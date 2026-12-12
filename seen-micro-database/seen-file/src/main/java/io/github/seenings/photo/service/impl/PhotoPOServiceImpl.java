@@ -1,60 +1,59 @@
 package io.github.seenings.photo.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import io.github.seenings.photo.po.PhotoPO;
 import io.github.seenings.photo.service.PhotoPOService;
 import io.github.seenings.sys.util.ListUtils;
 import lombok.AllArgsConstructor;
-import org.apache.ibatis.annotations.Mapper;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
+import org.jooq.impl.SQLDataType;
 import org.springframework.stereotype.Repository;
 
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/**
- * 照片
- */
-@Mapper
-interface PhotoPOMapper extends BaseMapper<PhotoPO> {
-}
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
 
 /**
  * 照片
  */
 @AllArgsConstructor
 @Repository
-public class PhotoPOServiceImpl  implements PhotoPOService {
-
-    private PhotoPOMapper photoPOMapper;
+public class PhotoPOServiceImpl implements PhotoPOService {
     /**
-     * 根据照片ID获取文件ID
-     *
-     * @param ids 照片ID
-     * @return 照片ID对应文件ID
+     * 数据表元数据
      */
-    @Override
-    public Map<Integer, Integer> idToFileId(Set<Integer> ids) {
-
-        return ListUtil.partition(ListUtils.valueIsNull(ids), 100).parallelStream()
-                .flatMap(subs -> photoPOMapper.selectList(new LambdaQueryWrapper<PhotoPO>().in(PhotoPO::getId, subs)
-                        .select(PhotoPO::getId, PhotoPO::getFileId)).stream()).collect(Collectors.toMap(PhotoPO::getId, PhotoPO::getFileId));
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = table("photo");
+        public static final Field<Integer> ID = field("id", SQLDataType.INTEGER.generatedByDefaultAsIdentity());
+        public static final Field<Integer> FILE_ID = field("file_id", Integer.class);
     }
 
-
     /**
-     * 设置照片
-     *
-     * @param fileId 文件ID
-     * @return 照片ID
+     * 数据库操作上下文
      */
+    private DSLContext dslContext;
+
+    @Override
+    public Map<Integer, Integer> idToFileId(Set<Integer> ids) {
+        return ListUtil.partition(ListUtils.valueIsNull(ids), 100).parallelStream()
+                .flatMap(subs -> dslContext.select(Meta.ID, Meta.FILE_ID)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.ID.in(subs))
+                        .fetchInto(PhotoPO.class).stream())
+                .collect(Collectors.toMap(PhotoPO::getId, PhotoPO::getFileId));
+    }
+
     @Override
     public Integer set(Integer fileId) {
-        PhotoPO entity = new PhotoPO();
-        entity.setFileId(fileId);
-        photoPOMapper.insert(entity);
-        return entity.getId();
+        return dslContext.insertInto(Meta.TABLE_NAME)
+                .set(Meta.FILE_ID, fileId)
+                .returningResult(Meta.ID)
+                .fetchOptional().map(r -> r.get(Meta.ID)).orElse(null);
     }
 }

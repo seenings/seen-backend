@@ -1,8 +1,5 @@
 package io.github.seenings.coin.po;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -13,14 +10,12 @@ import java.time.LocalDateTime;
  * @author chixuehui
  * @since 2023-02-19
  */
-@TableName(value = "trade_register")
 @Data
 public class TradeRegisterPO {
 
     /**
      * 自增ID
      */
-    @TableId(type = IdType.AUTO)
     private Integer id;
 
     /**

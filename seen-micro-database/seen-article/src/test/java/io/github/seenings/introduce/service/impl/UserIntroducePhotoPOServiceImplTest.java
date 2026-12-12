@@ -16,6 +16,6 @@ class UserIntroducePhotoPOServiceImplTest {
     @Test
     void testOrder() {
 
-        IntStream.range(1, 4).map(n -> n).forEach(n -> System.out.println(n));
+        IntStream.range(1, 4).forEach(System.out::println);
     }
 }

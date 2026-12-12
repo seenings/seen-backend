@@ -2,9 +2,6 @@ package io.github.seenings.text.po;
 
 import java.time.LocalDateTime;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
 
 import lombok.Data;
 import lombok.experimental.Accessors;
@@ -13,14 +10,12 @@ import lombok.experimental.Accessors;
  * 文本
  * 表 text
  */
-@TableName(value = "text")
 @Data
 @Accessors(chain = true)
 public class TextPO {
     /**
      * 自增ID
      */
-    @TableId(type = IdType.AUTO)
     private Integer id;
 
     /**

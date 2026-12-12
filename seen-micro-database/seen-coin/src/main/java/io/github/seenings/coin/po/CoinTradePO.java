@@ -2,9 +2,6 @@ package io.github.seenings.coin.po;
 
 import java.time.LocalDateTime;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
 
 import lombok.Data;
 import lombok.experimental.Accessors;
@@ -13,14 +10,12 @@ import lombok.experimental.Accessors;
  * 币交易流水
  *
  */
-@TableName(value = "coin_trade")
 @Data
 @Accessors(chain = true)
 public class CoinTradePO {
     /**
      * 自增ID，币流水ID
      */
-    @TableId(type = IdType.AUTO)
     private Integer id;
 
     /**

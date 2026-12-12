@@ -1,14 +1,15 @@
 package io.github.seenings.info.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import io.github.seenings.core.util.CollUtil;
 import io.github.seenings.info.po.UserWeightPO;
 import io.github.seenings.info.service.UserWeightService;
-import org.apache.ibatis.annotations.Mapper;
+import lombok.AllArgsConstructor;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
+import org.jooq.impl.SQLDataType;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -18,18 +19,33 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
+
 /**
  * UserWeightPOServiceImpl
  *
  * @author chixuehui
  * @since 2022-10-16
  */
-@Mapper
-interface UserWeightPOMapper extends BaseMapper<UserWeightPO> {}
-
 @Service
-public class UserWeightPOServiceImpl extends ServiceImpl<UserWeightPOMapper, UserWeightPO>
-        implements UserWeightService {
+@AllArgsConstructor
+public class UserWeightPOServiceImpl implements UserWeightService {
+    /**
+     * 数据表元数据
+     */
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = table("user_weight");
+        public static final Field<Integer> ID = field("id", SQLDataType.INTEGER.generatedByDefaultAsIdentity());
+        public static final Field<Long> USER_ID = field("user_id", Long.class);
+        public static final Field<Integer> WEIGHT_KG = field("weight_kg", Integer.class);
+        public static final Field<LocalDateTime> UPDATE_TIME = field("update_time", LocalDateTime.class);
+    }
+
+    /**
+     * 数据库操作上下文
+     */
+    private DSLContext dslContext;
 
     @Override
     public Map<Long, Integer> userIdToWeightKg(Set<Long> userIds) {
@@ -37,25 +53,29 @@ public class UserWeightPOServiceImpl extends ServiceImpl<UserWeightPOMapper, Use
         if (cn.hutool.core.collection.CollUtil.isEmpty(list)) {
             return Collections.emptyMap();
         }
-        SFunction<UserWeightPO, Integer> getValue = UserWeightPO::getWeightKg;
-        SFunction<UserWeightPO, Long> getKey = UserWeightPO::getUserId;
         return ListUtil.partition(list, 500).stream()
-                .flatMap(subs ->
-                        list(new LambdaQueryWrapper<UserWeightPO>()
-                                        .in(getKey, subs)
-                                        .select(getKey, getValue))
-                                .stream())
-                .collect(Collectors.toMap(getKey, getValue, (o1, o2) -> o2));
+                .flatMap(subs -> dslContext.select(Meta.USER_ID, Meta.WEIGHT_KG)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.USER_ID.in(subs))
+                        .fetchInto(UserWeightPO.class).stream())
+                .collect(Collectors.toMap(UserWeightPO::getUserId, UserWeightPO::getWeightKg, (o1, o2) -> o2));
     }
 
     @Override
     public boolean set(Long userId, Integer weightKg) {
         Integer exists = userIdToWeightKg(Collections.singleton(userId)).get(userId);
-        var po = new UserWeightPO().setUserId(userId).setWeightKg(weightKg).setUpdateTime(LocalDateTime.now());
         if (exists == null) {
-            return save(po);
+            return dslContext.insertInto(Meta.TABLE_NAME)
+                    .set(Meta.USER_ID, userId)
+                    .set(Meta.WEIGHT_KG, weightKg)
+                    .set(Meta.UPDATE_TIME, LocalDateTime.now())
+                    .execute() > 0;
         } else {
-            return update(po, new LambdaQueryWrapper<UserWeightPO>().eq(UserWeightPO::getUserId, userId));
+            return dslContext.update(Meta.TABLE_NAME)
+                    .set(Meta.WEIGHT_KG, weightKg)
+                    .set(Meta.UPDATE_TIME, LocalDateTime.now())
+                    .where(Meta.USER_ID.eq(userId))
+                    .execute() > 0;
         }
     }
 }

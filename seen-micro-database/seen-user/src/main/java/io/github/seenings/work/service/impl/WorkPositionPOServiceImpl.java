@@ -1,15 +1,15 @@
 package io.github.seenings.work.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import io.github.seenings.core.util.CollUtil;
 import io.github.seenings.info.service.WorkPositionService;
 import io.github.seenings.work.po.WorkPositionPO;
-import org.apache.ibatis.annotations.Mapper;
+import lombok.AllArgsConstructor;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
+import org.jooq.impl.SQLDataType;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -19,25 +19,38 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
+
 /**
  * WorkPositionPOServiceImpl
  *
  * @author chixuehui
  * @since 2022-10-16
  */
-@Mapper
-interface WorkPositionPOMapper extends BaseMapper<WorkPositionPO> {}
-
 @Service
-public class WorkPositionPOServiceImpl extends ServiceImpl<WorkPositionPOMapper, WorkPositionPO>
-        implements WorkPositionService {
+@AllArgsConstructor
+public class WorkPositionPOServiceImpl implements WorkPositionService {
+    /**
+     * 数据表元数据
+     */
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = table("work_position");
+        public static final Field<Integer> ID = field("id", SQLDataType.INTEGER.generatedByDefaultAsIdentity());
+        public static final Field<String> POSITION_NAME = field("position_name", String.class);
+        public static final Field<LocalDateTime> UPDATE_TIME = field("update_time", LocalDateTime.class);
+    }
+
+    /**
+     * 数据库操作上下文
+     */
+    private DSLContext dslContext;
 
     @Override
     public Map<Integer, String> workPosition() {
-        return list(new QueryWrapper<WorkPositionPO>()
-                        .lambda()
-                        .select(WorkPositionPO::getId, WorkPositionPO::getPositionName))
-                .stream()
+        return dslContext.select(Meta.ID, Meta.POSITION_NAME)
+                .from(Meta.TABLE_NAME)
+                .fetchInto(WorkPositionPO.class).stream()
                 .collect(Collectors.toMap(WorkPositionPO::getId, WorkPositionPO::getPositionName, (o1, o2) -> o2));
     }
 
@@ -47,31 +60,30 @@ public class WorkPositionPOServiceImpl extends ServiceImpl<WorkPositionPOMapper,
         if (cn.hutool.core.collection.CollUtil.isEmpty(list)) {
             return Collections.emptyMap();
         }
-        SFunction<WorkPositionPO, String> getValue = WorkPositionPO::getPositionName;
-        SFunction<WorkPositionPO, Integer> getKey = WorkPositionPO::getId;
         return ListUtil.partition(list, 500).stream()
-                .flatMap(subs ->
-                        list(new LambdaQueryWrapper<WorkPositionPO>()
-                                        .in(getKey, subs)
-                                        .select(getKey, getValue))
-                                .stream())
-                .collect(Collectors.toMap(getKey, getValue, (o1, o2) -> o2));
+                .flatMap(subs -> dslContext.select(Meta.ID, Meta.POSITION_NAME)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.ID.in(subs))
+                        .fetchInto(WorkPositionPO.class).stream())
+                .collect(Collectors.toMap(WorkPositionPO::getId, WorkPositionPO::getPositionName, (o1, o2) -> o2));
     }
 
     @Override
     public boolean exists(String positionName) {
-        List<WorkPositionPO> list = list(new QueryWrapper<WorkPositionPO>()
-                .lambda()
-                .eq(WorkPositionPO::getPositionName, positionName)
-                .select(WorkPositionPO::getId));
-        return CollUtil.isNotEmpty(list);
+        Integer count = dslContext.selectCount()
+                .from(Meta.TABLE_NAME)
+                .where(Meta.POSITION_NAME.eq(positionName))
+                .fetchOne(0, Integer.class);
+        return count != null && count > 0;
     }
 
     @Override
     public boolean set(String positionName) {
-        var po = new WorkPositionPO().setPositionName(positionName).setUpdateTime(LocalDateTime.now());
         if (!exists(positionName)) {
-            return save(po);
+            return dslContext.insertInto(Meta.TABLE_NAME)
+                    .set(Meta.POSITION_NAME, positionName)
+                    .set(Meta.UPDATE_TIME, LocalDateTime.now())
+                    .execute() > 0;
         } else {
             return false;
         }

@@ -1,14 +1,16 @@
 package io.github.seenings.apply.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.github.seenings.apply.po.UserApplyPO;
 import io.github.seenings.apply.service.UserApplyService;
 import io.github.seenings.core.util.CollUtil;
+import io.github.seenings.core.util.PageUtil;
 import lombok.AllArgsConstructor;
-import org.apache.ibatis.annotations.Mapper;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
+import org.jooq.impl.SQLDataType;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -18,22 +20,35 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
+
 /**
  * UserApplyPOServiceImpl
  *
  * @author chixuehui
  * @since 2023-01-01
  */
-@Mapper
-interface UserApplyPOMapper extends BaseMapper<UserApplyPO> {
-}
-
 @AllArgsConstructor
 @Repository
-public class UserApplyPOServiceImpl   implements UserApplyService {
+public class UserApplyPOServiceImpl implements UserApplyService {
+    /**
+     * 数据表元数据
+     */
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = table("user_apply");
+        public static final Field<Integer> ID = field("id", SQLDataType.INTEGER.generatedByDefaultAsIdentity());
+        public static final Field<Long> USER_ID = field("user_id", Long.class);
+        public static final Field<Integer> TEXT_ID = field("text_id", Integer.class);
+        public static final Field<Long> APPLIED_USER_ID = field("applied_user_id", Long.class);
+        public static final Field<LocalDateTime> APPLY_TIME = field("apply_time", LocalDateTime.class);
+        public static final Field<LocalDateTime> CREATE_TIME = field("create_time", LocalDateTime.class);
+    }
 
-    private UserApplyPOMapper userApplyPOMapper;
-
+    /**
+     * 数据库操作上下文
+     */
+    private DSLContext dslContext;
 
     /**
      * 根据被申请人用户ID获取申请ID
@@ -45,8 +60,14 @@ public class UserApplyPOServiceImpl   implements UserApplyService {
      */
     @Override
     public List<Integer> appliedUserIdToApplyIdByPage(Long appliedUserId, int current, int size) {
-        Page<UserApplyPO> page = userApplyPOMapper.selectPage(new Page<>(current, size), new LambdaQueryWrapper<UserApplyPO>().eq(UserApplyPO::getAppliedUserId, appliedUserId).select(UserApplyPO::getId).orderByDesc(UserApplyPO::getApplyTime));
-        return page.getRecords().stream().map(UserApplyPO::getId).collect(Collectors.toList());
+        return dslContext.select(Meta.ID)
+                .from(Meta.TABLE_NAME)
+                .where(Meta.APPLIED_USER_ID.eq(appliedUserId))
+                .orderBy(Meta.APPLY_TIME.desc())
+                .limit(PageUtil.offset(current, size), PageUtil.limit(size))
+                .fetchInto(UserApplyPO.class).stream()
+                .map(UserApplyPO::getId)
+                .collect(Collectors.toList());
     }
 
     /**
@@ -59,8 +80,14 @@ public class UserApplyPOServiceImpl   implements UserApplyService {
      */
     @Override
     public List<Integer> applyUserIdToApplyIdByPage(Long applyUserId, int current, int size) {
-        Page<UserApplyPO> page = userApplyPOMapper.selectPage(new Page<>(current, size), new LambdaQueryWrapper<UserApplyPO>().eq(UserApplyPO::getUserId, applyUserId).select(UserApplyPO::getId).orderByDesc(UserApplyPO::getApplyTime));
-        return page.getRecords().stream().map(UserApplyPO::getId).collect(Collectors.toList());
+        return dslContext.select(Meta.ID)
+                .from(Meta.TABLE_NAME)
+                .where(Meta.USER_ID.eq(applyUserId))
+                .orderBy(Meta.APPLY_TIME.desc())
+                .limit(PageUtil.offset(current, size), PageUtil.limit(size))
+                .fetchInto(UserApplyPO.class).stream()
+                .map(UserApplyPO::getId)
+                .collect(Collectors.toList());
     }
 
     @Override
@@ -69,7 +96,12 @@ public class UserApplyPOServiceImpl   implements UserApplyService {
         if (cn.hutool.core.collection.CollUtil.isEmpty(list)) {
             return Collections.emptyMap();
         }
-        return ListUtil.partition(list, 100).stream().flatMap(subs -> userApplyPOMapper.selectList(new LambdaQueryWrapper<UserApplyPO>().in(UserApplyPO::getAppliedUserId, subs).eq(UserApplyPO::getUserId, userId).select(UserApplyPO::getId, UserApplyPO::getAppliedUserId)).stream()).collect(Collectors.toMap(UserApplyPO::getAppliedUserId, UserApplyPO::getId, (o1, o2) -> o2));
+        return ListUtil.partition(list, 100).stream()
+                .flatMap(subs -> dslContext.select(Meta.ID, Meta.APPLIED_USER_ID)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.APPLIED_USER_ID.in(subs), Meta.USER_ID.eq(userId))
+                        .fetchInto(UserApplyPO.class).stream())
+                .collect(Collectors.toMap(UserApplyPO::getAppliedUserId, UserApplyPO::getId, (o1, o2) -> o2));
     }
 
     @Override
@@ -78,7 +110,12 @@ public class UserApplyPOServiceImpl   implements UserApplyService {
         if (cn.hutool.core.collection.CollUtil.isEmpty(list)) {
             return Collections.emptyMap();
         }
-        return ListUtil.partition(list, 100).stream().flatMap(subs ->  userApplyPOMapper.selectList(new LambdaQueryWrapper<UserApplyPO>().in(UserApplyPO::getId, subs).select(UserApplyPO::getId, UserApplyPO::getTextId)).stream()).collect(Collectors.toMap(UserApplyPO::getId, UserApplyPO::getTextId, (o1, o2) -> o2));
+        return ListUtil.partition(list, 100).stream()
+                .flatMap(subs -> dslContext.select(Meta.ID, Meta.TEXT_ID)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.ID.in(subs))
+                        .fetchInto(UserApplyPO.class).stream())
+                .collect(Collectors.toMap(UserApplyPO::getId, UserApplyPO::getTextId, (o1, o2) -> o2));
     }
 
     @Override
@@ -87,7 +124,12 @@ public class UserApplyPOServiceImpl   implements UserApplyService {
         if (cn.hutool.core.collection.CollUtil.isEmpty(list)) {
             return Collections.emptyMap();
         }
-        return ListUtil.partition(list, 100).stream().flatMap(subs ->  userApplyPOMapper.selectList(new LambdaQueryWrapper<UserApplyPO>().in(UserApplyPO::getId, subs).select(UserApplyPO::getId, UserApplyPO::getUserId)).stream()).collect(Collectors.toMap(UserApplyPO::getId, UserApplyPO::getUserId));
+        return ListUtil.partition(list, 100).stream()
+                .flatMap(subs -> dslContext.select(Meta.ID, Meta.USER_ID)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.ID.in(subs))
+                        .fetchInto(UserApplyPO.class).stream())
+                .collect(Collectors.toMap(UserApplyPO::getId, UserApplyPO::getUserId));
     }
 
     @Override
@@ -96,7 +138,12 @@ public class UserApplyPOServiceImpl   implements UserApplyService {
         if (cn.hutool.core.collection.CollUtil.isEmpty(list)) {
             return Collections.emptyMap();
         }
-        return ListUtil.partition(list, 100).stream().flatMap(subs -> userApplyPOMapper.selectList(new LambdaQueryWrapper<UserApplyPO>().in(UserApplyPO::getId, subs).select(UserApplyPO::getId, UserApplyPO::getAppliedUserId)).stream()).collect(Collectors.toMap(UserApplyPO::getId, UserApplyPO::getAppliedUserId));
+        return ListUtil.partition(list, 100).stream()
+                .flatMap(subs -> dslContext.select(Meta.ID, Meta.APPLIED_USER_ID)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.ID.in(subs))
+                        .fetchInto(UserApplyPO.class).stream())
+                .collect(Collectors.toMap(UserApplyPO::getId, UserApplyPO::getAppliedUserId));
     }
 
     @Override
@@ -105,7 +152,12 @@ public class UserApplyPOServiceImpl   implements UserApplyService {
         if (cn.hutool.core.collection.CollUtil.isEmpty(list)) {
             return Collections.emptyMap();
         }
-        return ListUtil.partition(list, 100).stream().flatMap(subs -> userApplyPOMapper.selectList(new LambdaQueryWrapper<UserApplyPO>().in(UserApplyPO::getId, subs).select(UserApplyPO::getId, UserApplyPO::getCreateTime)).stream()).collect(Collectors.toMap(UserApplyPO::getId, UserApplyPO::getCreateTime, (o1, o2) -> o2));
+        return ListUtil.partition(list, 100).stream()
+                .flatMap(subs -> dslContext.select(Meta.ID, Meta.CREATE_TIME)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.ID.in(subs))
+                        .fetchInto(UserApplyPO.class).stream())
+                .collect(Collectors.toMap(UserApplyPO::getId, UserApplyPO::getCreateTime, (o1, o2) -> o2));
     }
 
     @Override
@@ -114,14 +166,22 @@ public class UserApplyPOServiceImpl   implements UserApplyService {
         if (cn.hutool.core.collection.CollUtil.isEmpty(list)) {
             return Collections.emptyMap();
         }
-        return ListUtil.partition(list, 100).stream().flatMap(subs -> userApplyPOMapper.selectList(new LambdaQueryWrapper<UserApplyPO>().in(UserApplyPO::getId, subs).select(UserApplyPO::getId, UserApplyPO::getApplyTime)).stream()).collect(Collectors.toMap(UserApplyPO::getId, UserApplyPO::getApplyTime, (o1, o2) -> o2));
+        return ListUtil.partition(list, 100).stream()
+                .flatMap(subs -> dslContext.select(Meta.ID, Meta.APPLY_TIME)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.ID.in(subs))
+                        .fetchInto(UserApplyPO.class).stream())
+                .collect(Collectors.toMap(UserApplyPO::getId, UserApplyPO::getApplyTime, (o1, o2) -> o2));
     }
 
     @Override
     public Integer set(Long userId, Integer textId, Long appliedUserId) {
-
-        UserApplyPO po = new UserApplyPO().setAppliedUserId(appliedUserId).setUserId(userId).setTextId(textId).setCreateTime(LocalDateTime.now());
-        userApplyPOMapper.insert(po);
-        return po.getId();
+        return dslContext.insertInto(Meta.TABLE_NAME)
+                .set(Meta.APPLIED_USER_ID, appliedUserId)
+                .set(Meta.USER_ID, userId)
+                .set(Meta.TEXT_ID, textId)
+                .set(Meta.CREATE_TIME, LocalDateTime.now())
+                .returningResult(Meta.ID)
+                .fetchOptional().map(r -> r.get(Meta.ID)).orElse(null);
     }
 }

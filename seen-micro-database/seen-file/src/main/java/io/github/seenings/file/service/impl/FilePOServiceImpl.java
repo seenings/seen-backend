@@ -1,8 +1,6 @@
 package io.github.seenings.file.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import io.github.seenings.file.enumeration.StorageType;
 import io.github.seenings.file.po.FilePO;
 import io.github.seenings.file.service.FilePOService;
@@ -10,19 +8,19 @@ import io.github.seenings.sys.util.ListUtils;
 import io.github.seenings.sys.util.ToEnumerationUtil;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.ibatis.annotations.Mapper;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
+import org.jooq.impl.SQLDataType;
 import org.springframework.stereotype.Repository;
 
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/**
- * 文件
- */
-@Mapper
-interface FilePOMapper extends BaseMapper<FilePO> {
-}
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
 
 /**
  * 文件
@@ -31,61 +29,67 @@ interface FilePOMapper extends BaseMapper<FilePO> {
 @Repository
 @Slf4j
 public class FilePOServiceImpl implements FilePOService {
-
-    private FilePOMapper filePOMapper;
+    /**
+     * 数据表元数据
+     */
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = table("file");
+        public static final Field<Integer> ID = field("id", SQLDataType.INTEGER.generatedByDefaultAsIdentity());
+        public static final Field<Integer> STORAGE_TYPE = field("storage_type", Integer.class);
+        public static final Field<String> PATH = field("path", String.class);
+        public static final Field<String> NAME = field("name", String.class);
+    }
 
     /**
-     * 根据文件ID获取存储类型
-     *
-     * @param ids 文件ID
-     * @return 文件ID对应存储类型
+     * 数据库操作上下文
      */
+    private DSLContext dslContext;
+
     @Override
     public Map<Integer, StorageType> idToStorageType(Set<Integer> ids) {
-
-        return ListUtil.partition(ListUtils.valueIsNull(ids), 100).parallelStream().flatMap(subs -> filePOMapper.selectList(new LambdaQueryWrapper<FilePO>().in(FilePO::getId, subs).select(FilePO::getId, FilePO::getStorageType)).stream()).collect(Collectors.toMap(FilePO::getId, n -> ToEnumerationUtil.indexToEnum(StorageType.class, n.getStorageType())));
+        return ListUtil.partition(ListUtils.valueIsNull(ids), 100).parallelStream()
+                .flatMap(subs -> dslContext.select(Meta.ID, Meta.STORAGE_TYPE)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.ID.in(subs))
+                        .fetchInto(FilePO.class).stream())
+                .collect(Collectors.toMap(FilePO::getId,
+                        n -> ToEnumerationUtil.indexToEnum(StorageType.class, n.getStorageType())));
     }
 
-    /**
-     * 根据文件ID获取名称
-     *
-     * @param ids 文件ID
-     * @return 文件ID对应名称
-     */
     @Override
     public Map<Integer, String> idToName(Set<Integer> ids) {
-
-        return ListUtil.partition(ListUtils.valueIsNull(ids), 100).parallelStream().flatMap(subs -> filePOMapper.selectList(new LambdaQueryWrapper<FilePO>().in(FilePO::getId, subs).select(FilePO::getId, FilePO::getName)).stream()).collect(Collectors.toMap(FilePO::getId, FilePO::getName));
+        return ListUtil.partition(ListUtils.valueIsNull(ids), 100).parallelStream()
+                .flatMap(subs -> dslContext.select(Meta.ID, Meta.NAME)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.ID.in(subs))
+                        .fetchInto(FilePO.class).stream())
+                .collect(Collectors.toMap(FilePO::getId, FilePO::getName));
     }
 
-    /**
-     * 根据文件ID获取路径
-     *
-     * @param ids 文件ID
-     * @return 文件ID对应路径
-     */
     @Override
     public Map<Integer, String> idToPath(Set<Integer> ids) {
-
-        return ListUtil.partition(ListUtils.valueIsNull(ids), 100).parallelStream().flatMap(subs -> filePOMapper.selectList(new LambdaQueryWrapper<FilePO>().in(FilePO::getId, subs).select(FilePO::getId, FilePO::getPath)).stream()).collect(Collectors.toMap(FilePO::getId, FilePO::getPath));
+        return ListUtil.partition(ListUtils.valueIsNull(ids), 100).parallelStream()
+                .flatMap(subs -> dslContext.select(Meta.ID, Meta.PATH)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.ID.in(subs))
+                        .fetchInto(FilePO.class).stream())
+                .collect(Collectors.toMap(FilePO::getId, FilePO::getPath));
     }
 
-    /**
-     * 设置文件
-     *
-     * @param storageType 存储类型
-     * @param path        路径
-     * @param name        名字
-     * @return 文件ID
-     */
     @Override
     public Integer set(StorageType storageType, String path, String name) {
-        FilePO entity = new FilePO();
-        entity.setStorageType(storageType.getIndex());
-        entity.setPath(path);
-        entity.setName(name);
-        filePOMapper.insert(entity);
-        log.info("entity:{}", entity);
-        return entity.getId();
+        FilePO po = new FilePO();
+        po.setStorageType(storageType.getIndex());
+        po.setPath(path);
+        po.setName(name);
+        Integer id = dslContext.insertInto(Meta.TABLE_NAME)
+                .set(Meta.STORAGE_TYPE, storageType.getIndex())
+                .set(Meta.PATH, path)
+                .set(Meta.NAME, name)
+                .returningResult(Meta.ID)
+                .fetchOptional().map(r -> r.get(Meta.ID)).orElse(null);
+        po.setId(id);
+        log.info("entity:{}", po);
+        return id;
     }
 }

@@ -5,12 +5,14 @@ import java.io.IOException;
 import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
 import io.github.seenings.time.component.NowComponent;
-import io.github.seenings.voice.mapper.VoiceMapper;
 import lombok.AllArgsConstructor;
+import org.jooq.DSLContext;
+import org.jooq.Field;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,6 +30,7 @@ import io.github.seenings.sys.config.SeenConfig;
 import io.github.seenings.sys.constant.PublicConstant;
 import io.github.seenings.voice.entity.Voice;
 import io.github.seenings.voice.service.IVoiceService;
+import io.github.seenings.voice.service.impl.VoiceServiceImpl;
 
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.net.URLDecoder;
@@ -42,14 +45,15 @@ import lombok.extern.slf4j.Slf4j;
 @AllArgsConstructor
 @RequestMapping(PublicConstant.REST + "voice/voice")
 public class VoiceController {
-    private IVoiceService iVoiceService;
+    private final IVoiceService iVoiceService;
 
-    private VoiceMapper voiceMapper;
-    private SeenConfig seenConfig;
+    private final DSLContext dslContext;
+
+    private final SeenConfig seenConfig;
     /**
      * 当前时间组件
      */
-    private NowComponent nowComponent;
+    private final NowComponent nowComponent;
 
     @PostMapping("upload")
     public R<Integer> upload(MultipartFile file, @SessionAttribute(PublicConstant.USER_ID) Long userId) {
@@ -74,19 +78,27 @@ public class VoiceController {
 
     @PostMapping
     public R<Voice> post(@RequestBody Voice entity) {
-        voiceMapper.insert(entity);
+        Map<Field<?>, Object> values = nonNullValues(entity);
+        if (!values.isEmpty()) {
+            Integer id = dslContext.insertInto(VoiceServiceImpl.Meta.TABLE_NAME,
+                            values.keySet().toArray(new Field<?>[0]))
+                    .values(values.values().toArray())
+                    .returningResult(VoiceServiceImpl.Meta.ID)
+                    .fetchOptional().map(r -> r.get(VoiceServiceImpl.Meta.ID)).orElse(null);
+            entity.setId(id);
+        }
         return ResUtils.ok(entity);
     }
 
     @PutMapping
     public R<Voice> put(@RequestBody Voice entity) {
-        voiceMapper.updateById(entity);
+        updateById(entity);
         return ResUtils.ok(entity);
     }
 
     @GetMapping("{id}")
     public R<Voice> get(@PathVariable Serializable id) {
-        return ResUtils.ok(voiceMapper.selectById(id));
+        return ResUtils.ok(selectById(id));
     }
 
     /**
@@ -103,9 +115,64 @@ public class VoiceController {
     @DeleteMapping("{id}")
     public R<Voice> del(@PathVariable Serializable id) {
         Voice entity = new Voice();
-        entity.setId((Integer) id);
+        entity.setId(toIntId(id));
         entity.setDeleted(1);
-        boolean b = voiceMapper.updateById(entity)>0;
-        return b ? ResUtils.ok(voiceMapper.selectById(id)) : ResUtils.error(entity, "删除语音失败");
+        boolean b = updateById(entity) > 0;
+        return b ? ResUtils.ok(selectById(id)) : ResUtils.error(entity, "删除语音失败");
+    }
+
+    /**
+     * 按主键更新，对齐原 MyBatis-Plus {@code updateById} 的「仅更新非 null 字段」语义。
+     */
+    private int updateById(Voice entity) {
+        Map<Field<?>, Object> values = nonNullValues(entity);
+        if (values.isEmpty() || entity.getId() == null) {
+            return 0;
+        }
+        return dslContext.update(VoiceServiceImpl.Meta.TABLE_NAME)
+                .set(values)
+                .where(VoiceServiceImpl.Meta.ID.eq(entity.getId()))
+                .execute();
+    }
+
+    private Voice selectById(Serializable id) {
+        Integer intId = toIntId(id);
+        if (intId == null) {
+            return null;
+        }
+        return dslContext.selectFrom(VoiceServiceImpl.Meta.TABLE_NAME)
+                .where(VoiceServiceImpl.Meta.ID.eq(intId))
+                .fetchOneInto(Voice.class);
+    }
+
+    private static Map<Field<?>, Object> nonNullValues(Voice entity) {
+        Map<Field<?>, Object> values = new LinkedHashMap<>();
+        if (entity.getPath() != null) {
+            values.put(VoiceServiceImpl.Meta.PATH, entity.getPath());
+        }
+        if (entity.getDeleted() != null) {
+            values.put(VoiceServiceImpl.Meta.DELETED, entity.getDeleted());
+        }
+        if (entity.getUpdateTime() != null) {
+            values.put(VoiceServiceImpl.Meta.UPDATE_TIME, entity.getUpdateTime());
+        }
+        if (entity.getUpdateUser() != null) {
+            values.put(VoiceServiceImpl.Meta.UPDATE_USER, entity.getUpdateUser());
+        }
+        return values;
+    }
+
+    private static Integer toIntId(Serializable id) {
+        if (id == null) {
+            return null;
+        }
+        if (id instanceof Number number) {
+            return number.intValue();
+        }
+        try {
+            return Integer.valueOf(id.toString());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }
