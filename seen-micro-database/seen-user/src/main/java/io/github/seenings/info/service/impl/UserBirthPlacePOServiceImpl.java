@@ -1,14 +1,15 @@
 package io.github.seenings.info.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import io.github.seenings.core.util.CollUtil;
 import io.github.seenings.info.po.UserBirthPlacePO;
 import io.github.seenings.info.service.UserBirthPlaceService;
-import org.apache.ibatis.annotations.Mapper;
+import lombok.AllArgsConstructor;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
+import org.jooq.impl.SQLDataType;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -18,18 +19,34 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
+
 /**
  * UserBirthPlacePOServiceImpl
  *
  * @author chixuehui
  * @since 2022-10-16
  */
-@Mapper
-interface UserBirthPlacePOMapper extends BaseMapper<UserBirthPlacePO> {}
-
 @Service
-public class UserBirthPlacePOServiceImpl extends ServiceImpl<UserBirthPlacePOMapper, UserBirthPlacePO>
-        implements UserBirthPlaceService {
+@AllArgsConstructor
+public class UserBirthPlacePOServiceImpl implements UserBirthPlaceService {
+    /**
+     * 数据表元数据
+     */
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = table("user_birth_place");
+        public static final Field<Integer> ID = field("id", SQLDataType.INTEGER.generatedByDefaultAsIdentity());
+        public static final Field<Long> USER_ID = field("user_id", Long.class);
+        public static final Field<Integer> PROVINCE_ID = field("province_id", Integer.class);
+        public static final Field<Integer> CITY_ID = field("city_id", Integer.class);
+        public static final Field<LocalDateTime> UPDATE_TIME = field("update_time", LocalDateTime.class);
+    }
+
+    /**
+     * 数据库操作上下文
+     */
+    private DSLContext dslContext;
 
     @Override
     public Map<Long, Integer> userIdToCityId(Set<Long> userIds) {
@@ -37,15 +54,12 @@ public class UserBirthPlacePOServiceImpl extends ServiceImpl<UserBirthPlacePOMap
         if (cn.hutool.core.collection.CollUtil.isEmpty(list)) {
             return Collections.emptyMap();
         }
-        SFunction<UserBirthPlacePO, Integer> getValue = UserBirthPlacePO::getCityId;
-        SFunction<UserBirthPlacePO, Long> getKey = UserBirthPlacePO::getUserId;
         return ListUtil.partition(list, 500).stream()
-                .flatMap(subs ->
-                        list(new LambdaQueryWrapper<UserBirthPlacePO>()
-                                        .in(getKey, subs)
-                                        .select(getKey, getValue))
-                                .stream())
-                .collect(Collectors.toMap(getKey, getValue, (o1, o2) -> o2));
+                .flatMap(subs -> dslContext.select(Meta.USER_ID, Meta.CITY_ID)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.USER_ID.in(subs))
+                        .fetchInto(UserBirthPlacePO.class).stream())
+                .collect(Collectors.toMap(UserBirthPlacePO::getUserId, UserBirthPlacePO::getCityId, (o1, o2) -> o2));
     }
 
     @Override
@@ -54,29 +68,31 @@ public class UserBirthPlacePOServiceImpl extends ServiceImpl<UserBirthPlacePOMap
         if (cn.hutool.core.collection.CollUtil.isEmpty(list)) {
             return Collections.emptyMap();
         }
-        SFunction<UserBirthPlacePO, Integer> getValue = UserBirthPlacePO::getProvinceId;
-        SFunction<UserBirthPlacePO, Long> getKey = UserBirthPlacePO::getUserId;
         return ListUtil.partition(list, 500).stream()
-                .flatMap(subs ->
-                        list(new LambdaQueryWrapper<UserBirthPlacePO>()
-                                        .in(getKey, subs)
-                                        .select(getKey, getValue))
-                                .stream())
-                .collect(Collectors.toMap(getKey, getValue, (o1, o2) -> o2));
+                .flatMap(subs -> dslContext.select(Meta.USER_ID, Meta.PROVINCE_ID)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.USER_ID.in(subs))
+                        .fetchInto(UserBirthPlacePO.class).stream())
+                .collect(Collectors.toMap(UserBirthPlacePO::getUserId, UserBirthPlacePO::getProvinceId, (o1, o2) -> o2));
     }
 
     @Override
     public boolean set(Long userId, Integer provinceId, Integer cityId) {
         Integer exists = userIdToProvinceId(Collections.singleton(userId)).get(userId);
-        var po = new UserBirthPlacePO()
-                .setUserId(userId)
-                .setProvinceId(provinceId)
-                .setCityId(cityId)
-                .setUpdateTime(LocalDateTime.now());
         if (exists == null) {
-            return save(po);
+            return dslContext.insertInto(Meta.TABLE_NAME)
+                    .set(Meta.USER_ID, userId)
+                    .set(Meta.PROVINCE_ID, provinceId)
+                    .set(Meta.CITY_ID, cityId)
+                    .set(Meta.UPDATE_TIME, LocalDateTime.now())
+                    .execute() > 0;
         } else {
-            return update(po, new LambdaQueryWrapper<UserBirthPlacePO>().eq(UserBirthPlacePO::getUserId, userId));
+            return dslContext.update(Meta.TABLE_NAME)
+                    .set(Meta.PROVINCE_ID, provinceId)
+                    .set(Meta.CITY_ID, cityId)
+                    .set(Meta.UPDATE_TIME, LocalDateTime.now())
+                    .where(Meta.USER_ID.eq(userId))
+                    .execute() > 0;
         }
     }
 }

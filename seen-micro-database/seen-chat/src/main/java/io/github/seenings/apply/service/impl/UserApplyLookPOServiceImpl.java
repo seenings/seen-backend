@@ -1,13 +1,15 @@
 package io.github.seenings.apply.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import io.github.seenings.apply.po.UserApplyLookPO;
 import io.github.seenings.apply.service.UserApplyLookService;
 import io.github.seenings.core.util.CollUtil;
 import lombok.AllArgsConstructor;
-import org.apache.ibatis.annotations.Mapper;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
+import org.jooq.impl.SQLDataType;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -17,21 +19,33 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
+
 /**
  * UserApplyLookPOServiceImpl
  *
  * @author chixuehui
  * @since 2023-01-01
  */
-@Mapper
-interface UserApplyLookPOMapper extends BaseMapper<UserApplyLookPO> {}
-
 @AllArgsConstructor
 @Repository
-public class UserApplyLookPOServiceImpl
-        implements UserApplyLookService {
+public class UserApplyLookPOServiceImpl implements UserApplyLookService {
+    /**
+     * 数据表元数据
+     */
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = table("user_apply_look");
+        public static final Field<Integer> ID = field("id", SQLDataType.INTEGER.generatedByDefaultAsIdentity());
+        public static final Field<Integer> APPLY_ID = field("apply_id", Integer.class);
+        public static final Field<LocalDateTime> LOOK_TIME = field("look_time", LocalDateTime.class);
+        public static final Field<LocalDateTime> CREATE_TIME = field("create_time", LocalDateTime.class);
+    }
 
-    private UserApplyLookPOMapper userApplyLookPOMapper;
+    /**
+     * 数据库操作上下文
+     */
+    private DSLContext dslContext;
 
     @Override
     public Map<Integer, LocalDateTime> applyIdToLookTime(Set<Integer> applyIds) {
@@ -40,19 +54,21 @@ public class UserApplyLookPOServiceImpl
             return Collections.emptyMap();
         }
         return ListUtil.partition(list, 100).stream()
-                .flatMap(subs -> userApplyLookPOMapper.selectList(new LambdaQueryWrapper<UserApplyLookPO>()
-                                .in(UserApplyLookPO::getApplyId, subs)
-                                .select(UserApplyLookPO::getApplyId, UserApplyLookPO::getLookTime))
-                        .stream())
-                .collect(Collectors.toMap(UserApplyLookPO::getApplyId, UserApplyLookPO::getLookTime, (o1, o2) -> o2));
+                .flatMap(subs -> dslContext.select(Meta.APPLY_ID, Meta.LOOK_TIME)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.APPLY_ID.in(subs))
+                        .fetchInto(UserApplyLookPO.class).stream())
+                .collect(Collectors.toMap(
+                        UserApplyLookPO::getApplyId, UserApplyLookPO::getLookTime, (o1, o2) -> o2));
     }
 
     @Override
     public Integer set(Integer applyId, LocalDateTime lookTime) {
-
-        UserApplyLookPO po =
-                new UserApplyLookPO().setApplyId(applyId).setLookTime(lookTime).setCreateTime(LocalDateTime.now());
-        userApplyLookPOMapper.insert(po);
-        return po.getId();
+        return dslContext.insertInto(Meta.TABLE_NAME)
+                .set(Meta.APPLY_ID, applyId)
+                .set(Meta.LOOK_TIME, lookTime)
+                .set(Meta.CREATE_TIME, LocalDateTime.now())
+                .returningResult(Meta.ID)
+                .fetchOptional().map(r -> r.get(Meta.ID)).orElse(null);
     }
 }

@@ -2,15 +2,15 @@ package io.github.seenings.coin.repository.impl;
 
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import io.github.seenings.coin.controller.CoinBalanceController;
 import io.github.seenings.coin.po.CoinBalance;
 import io.github.seenings.coin.repository.CoinBalanceRepository;
 import io.github.seenings.sys.util.ListUtils;
 import lombok.AllArgsConstructor;
-import org.apache.ibatis.annotations.Mapper;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
 import org.springframework.stereotype.Repository;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,12 +19,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/**
- * 玫瑰币余额
- */
-@Mapper
-interface CoinBalanceMapper extends BaseMapper<CoinBalance> {
-}
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
 
 /**
  * 玫瑰币余额
@@ -32,9 +28,21 @@ interface CoinBalanceMapper extends BaseMapper<CoinBalance> {
 @AllArgsConstructor
 @Repository
 @RestController
-public class CoinBalanceRepositoryImpl  implements CoinBalanceRepository, CoinBalanceController {
+public class CoinBalanceRepositoryImpl implements CoinBalanceRepository, CoinBalanceController {
+    /**
+     * 数据表元数据
+     */
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = table("coin_balance");
+        public static final Field<Long> DEBIT_OR_CREDIT_ID = field("debit_or_credit_id", Long.class);
+        public static final Field<Long> BALANCE = field("balance", Long.class);
+        public static final Field<LocalDateTime> TRANSACTION_TIME = field("transaction_time", LocalDateTime.class);
+    }
 
-    private CoinBalanceMapper coinBalanceMapper;
+    /**
+     * 数据库操作上下文
+     */
+    private DSLContext dslContext;
 
     /**
      * 更新余额
@@ -46,15 +54,23 @@ public class CoinBalanceRepositoryImpl  implements CoinBalanceRepository, CoinBa
      */
     @Override
     public boolean update(Long amount, LocalDateTime transactionTime, Long debitOrCreditId) {
-        LambdaQueryWrapper<CoinBalance> queryWrapper = new QueryWrapper<CoinBalance>().lambda().eq(CoinBalance::getDebitOrCreditId, debitOrCreditId);
-        CoinBalance old = coinBalanceMapper.selectOne(queryWrapper);
+        CoinBalance old = dslContext.select(Meta.DEBIT_OR_CREDIT_ID, Meta.BALANCE, Meta.TRANSACTION_TIME)
+                .from(Meta.TABLE_NAME)
+                .where(Meta.DEBIT_OR_CREDIT_ID.eq(debitOrCreditId))
+                .fetchOneInto(CoinBalance.class);
         if (old == null) {
-            CoinBalance coinBalance = new CoinBalance().setBalance(amount).setTransactionTime(transactionTime).setDebitOrCreditId(debitOrCreditId);
-            return coinBalanceMapper.insert(coinBalance)>0;
+            return dslContext.insertInto(Meta.TABLE_NAME)
+                    .set(Meta.BALANCE, amount)
+                    .set(Meta.TRANSACTION_TIME, transactionTime)
+                    .set(Meta.DEBIT_OR_CREDIT_ID, debitOrCreditId)
+                    .execute() > 0;
         } else {
             long newBalance = old.getBalance() + amount;
-            CoinBalance coinBalance = new CoinBalance().setBalance(newBalance).setTransactionTime(transactionTime).setDebitOrCreditId(debitOrCreditId);
-            return coinBalanceMapper.update(coinBalance, queryWrapper)>0;
+            return dslContext.update(Meta.TABLE_NAME)
+                    .set(Meta.BALANCE, newBalance)
+                    .set(Meta.TRANSACTION_TIME, transactionTime)
+                    .where(Meta.DEBIT_OR_CREDIT_ID.eq(debitOrCreditId))
+                    .execute() > 0;
         }
     }
 
@@ -68,8 +84,10 @@ public class CoinBalanceRepositoryImpl  implements CoinBalanceRepository, CoinBa
     public Map<Long, Long> debitOrCreditIdToBalance(Set<Long> debitOrCreditIds) {
         return ListUtil.partition(ListUtils.valueIsNull(debitOrCreditIds), 100)
                 .stream().parallel()
-                .flatMap(sub -> coinBalanceMapper.selectList(new QueryWrapper<CoinBalance>()
-                        .lambda().in(CoinBalance::getDebitOrCreditId, sub).select(CoinBalance::getDebitOrCreditId, CoinBalance::getBalance)).stream())
+                .flatMap(sub -> dslContext.select(Meta.DEBIT_OR_CREDIT_ID, Meta.BALANCE)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.DEBIT_OR_CREDIT_ID.in(sub))
+                        .fetchInto(CoinBalance.class).stream())
                 .collect(Collectors.toMap(CoinBalance::getDebitOrCreditId, CoinBalance::getBalance));
     }
 }

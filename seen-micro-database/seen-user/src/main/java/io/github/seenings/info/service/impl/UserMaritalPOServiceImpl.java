@@ -1,16 +1,17 @@
 package io.github.seenings.info.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import io.github.seenings.core.util.CollUtil;
+import io.github.seenings.core.util.PageUtil;
 import io.github.seenings.info.enumeration.MaritalStatus;
 import io.github.seenings.info.po.UserMaritalPO;
 import io.github.seenings.info.service.UserMaritalService;
-import org.apache.ibatis.annotations.Mapper;
+import lombok.AllArgsConstructor;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
+import org.jooq.impl.SQLDataType;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -20,18 +21,33 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
+
 /**
- * UserSexPOServiceImpl
+ * UserMaritalPOServiceImpl
  *
  * @author chixuehui
  * @since 2023-02-11
  */
-@Mapper
-interface UserMaritalPOMapper extends BaseMapper<UserMaritalPO> {}
-
 @Service
-public class UserMaritalPOServiceImpl extends ServiceImpl<UserMaritalPOMapper, UserMaritalPO>
-        implements UserMaritalService {
+@AllArgsConstructor
+public class UserMaritalPOServiceImpl implements UserMaritalService {
+    /**
+     * 数据表元数据
+     */
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = table("user_marital");
+        public static final Field<Integer> ID = field("id", SQLDataType.INTEGER.generatedByDefaultAsIdentity());
+        public static final Field<Long> USER_ID = field("user_id", Long.class);
+        public static final Field<Integer> MARITAL_STATUS = field("marital_status", Integer.class);
+        public static final Field<LocalDateTime> UPDATE_TIME = field("update_time", LocalDateTime.class);
+    }
+
+    /**
+     * 数据库操作上下文
+     */
+    private DSLContext dslContext;
 
     /**
      * 根据用户ID获取婚姻状况
@@ -46,39 +62,39 @@ public class UserMaritalPOServiceImpl extends ServiceImpl<UserMaritalPOMapper, U
             return Collections.emptyMap();
         }
         return ListUtil.partition(list, 100).stream()
-                .flatMap(subs -> list(new LambdaQueryWrapper<UserMaritalPO>()
-                                .in(UserMaritalPO::getUserId, subs)
-                                .select(UserMaritalPO::getUserId, UserMaritalPO::getMaritalStatus))
-                        .stream())
+                .flatMap(subs -> dslContext.select(Meta.USER_ID, Meta.MARITAL_STATUS)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.USER_ID.in(subs))
+                        .fetchInto(UserMaritalPO.class).stream())
                 .collect(Collectors.toMap(UserMaritalPO::getUserId, UserMaritalPO::getMaritalStatus));
     }
 
     @Override
     public List<Long> maritalStatusToUserId(MaritalStatus maritalStatus, int current, int size) {
-        Page<UserMaritalPO> page = page(
-                new Page<>(current, size),
-                new QueryWrapper<UserMaritalPO>()
-                        .lambda()
-                        .eq(UserMaritalPO::getMaritalStatus, maritalStatus.getIndex())
-                        .select(UserMaritalPO::getUserId));
-        return page.getRecords().stream()
-                .parallel()
+        return dslContext.select(Meta.USER_ID)
+                .from(Meta.TABLE_NAME)
+                .where(Meta.MARITAL_STATUS.eq(maritalStatus.getIndex()))
+                .limit(PageUtil.offset(current, size), PageUtil.limit(size))
+                .fetchInto(UserMaritalPO.class).stream()
                 .map(UserMaritalPO::getUserId)
                 .collect(Collectors.toList());
     }
 
     @Override
     public boolean set(Long userId, MaritalStatus maritalStatus) {
-        Map<Long, Integer> userIdToMaritalStatusMap = userIdToMaritalStatus(Collections.singleton(userId));
-        Integer maritalStatusId = userIdToMaritalStatusMap.get(userId);
-        UserMaritalPO po = new UserMaritalPO()
-                .setUserId(userId)
-                .setMaritalStatus(maritalStatus.getIndex())
-                .setUpdateTime(LocalDateTime.now());
-        if (maritalStatusId == null) {
-            return save(po);
+        Integer exists = userIdToMaritalStatus(Collections.singleton(userId)).get(userId);
+        if (exists == null) {
+            return dslContext.insertInto(Meta.TABLE_NAME)
+                    .set(Meta.USER_ID, userId)
+                    .set(Meta.MARITAL_STATUS, maritalStatus.getIndex())
+                    .set(Meta.UPDATE_TIME, LocalDateTime.now())
+                    .execute() > 0;
         } else {
-            return update(po, new LambdaQueryWrapper<UserMaritalPO>().eq(UserMaritalPO::getUserId, userId));
+            return dslContext.update(Meta.TABLE_NAME)
+                    .set(Meta.MARITAL_STATUS, maritalStatus.getIndex())
+                    .set(Meta.UPDATE_TIME, LocalDateTime.now())
+                    .where(Meta.USER_ID.eq(userId))
+                    .execute() > 0;
         }
     }
 }

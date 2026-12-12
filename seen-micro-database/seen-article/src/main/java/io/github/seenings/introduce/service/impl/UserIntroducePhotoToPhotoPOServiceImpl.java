@@ -1,62 +1,59 @@
 package io.github.seenings.introduce.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import io.github.seenings.introduce.po.UserIntroducePhotoToPhotoPO;
 import io.github.seenings.introduce.service.UserIntroducePhotoToPhotoPOService;
 import lombok.AllArgsConstructor;
-import org.apache.ibatis.annotations.Mapper;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
 import org.springframework.stereotype.Repository;
 
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
+
 /**
  * UserIntroducePhotoToPhotoPOServiceImpl
  */
-@Mapper
-interface UserIntroducePhotoToPhotoPOMapper extends BaseMapper<UserIntroducePhotoToPhotoPO> {
-
-}
-
-@Repository
 @AllArgsConstructor
+@Repository
 public class UserIntroducePhotoToPhotoPOServiceImpl implements UserIntroducePhotoToPhotoPOService {
-
-    private UserIntroducePhotoToPhotoPOMapper userIntroducePhotoToPhotoPOMapper;
-
     /**
-     * 插入
-     *
-     * @param userIntroducePhotoId 介绍照片信息ID
-     * @param photoId              照片ID
-     * @return 是否成功
+     * 数据表元数据
      */
-    @Override
-    public boolean insert(Integer userIntroducePhotoId, Integer photoId) {
-        return userIntroducePhotoToPhotoPOMapper.insert(new UserIntroducePhotoToPhotoPO().setUserIntroducePhotoId(userIntroducePhotoId).setPhotoId(photoId))>0;
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = table("user_introduce_photo_to_photo");
+        public static final Field<Integer> USER_INTRODUCE_PHOTO_ID = field("user_introduce_photo_id", Integer.class);
+        public static final Field<Integer> PHOTO_ID = field("photo_id", Integer.class);
     }
 
-
     /**
-     * 根据照片介绍ID获取照片ID
-     *
-     * @param userIntroducePhotoIds 照片介绍ID
-     * @return 照片介绍ID对应照片ID
+     * 数据库操作上下文
      */
+    private DSLContext dslContext;
+
+    @Override
+    public boolean insert(Integer userIntroducePhotoId, Integer photoId) {
+        return dslContext.insertInto(Meta.TABLE_NAME)
+                .set(Meta.USER_INTRODUCE_PHOTO_ID, userIntroducePhotoId)
+                .set(Meta.PHOTO_ID, photoId)
+                .execute() > 0;
+    }
+
     @Override
     public Map<Integer, Integer> userIntroducePhotoIdToPhotoId(Set<Integer> userIntroducePhotoIds) {
         return ListUtil.partition(userIntroducePhotoIds.stream().toList(), 100)
                 .stream().parallel()
-                .flatMap(subs -> userIntroducePhotoToPhotoPOMapper.selectList(new QueryWrapper<UserIntroducePhotoToPhotoPO>()
-                                .lambda()
-                                .in(UserIntroducePhotoToPhotoPO::getUserIntroducePhotoId, subs)
-                                .select(UserIntroducePhotoToPhotoPO::getUserIntroducePhotoId, UserIntroducePhotoToPhotoPO::getPhotoId)
-                        ).stream()
-                )
-                .collect(Collectors.toMap(UserIntroducePhotoToPhotoPO::getUserIntroducePhotoId
-                        , UserIntroducePhotoToPhotoPO::getPhotoId));
+                .flatMap(subs -> dslContext.select(Meta.USER_INTRODUCE_PHOTO_ID, Meta.PHOTO_ID)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.USER_INTRODUCE_PHOTO_ID.in(subs))
+                        .fetchInto(UserIntroducePhotoToPhotoPO.class).stream())
+                .collect(Collectors.toMap(UserIntroducePhotoToPhotoPO::getUserIntroducePhotoId,
+                        UserIntroducePhotoToPhotoPO::getPhotoId));
     }
 }

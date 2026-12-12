@@ -1,16 +1,17 @@
 package io.github.seenings.info.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import io.github.seenings.core.util.CollUtil;
+import io.github.seenings.core.util.PageUtil;
 import io.github.seenings.info.enumeration.Sex;
 import io.github.seenings.info.po.UserSexPO;
 import io.github.seenings.info.service.UserSexService;
-import org.apache.ibatis.annotations.Mapper;
+import lombok.AllArgsConstructor;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
+import org.jooq.impl.SQLDataType;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -20,17 +21,33 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
+
 /**
  * UserSexPOServiceImpl
  *
  * @author chixuehui
  * @since 2022-10-06
  */
-@Mapper
-interface UserSexPOMapper extends BaseMapper<UserSexPO> {}
-
 @Service
-public class UserSexPOServiceImpl extends ServiceImpl<UserSexPOMapper, UserSexPO> implements UserSexService {
+@AllArgsConstructor
+public class UserSexPOServiceImpl implements UserSexService {
+    /**
+     * 数据表元数据
+     */
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = table("user_sex");
+        public static final Field<Integer> ID = field("id", SQLDataType.INTEGER.generatedByDefaultAsIdentity());
+        public static final Field<Long> USER_ID = field("user_id", Long.class);
+        public static final Field<Integer> SEX = field("sex", Integer.class);
+        public static final Field<LocalDateTime> UPDATE_TIME = field("update_time", LocalDateTime.class);
+    }
+
+    /**
+     * 数据库操作上下文
+     */
+    private DSLContext dslContext;
 
     /**
      * 根据用户ID获取性别
@@ -45,38 +62,48 @@ public class UserSexPOServiceImpl extends ServiceImpl<UserSexPOMapper, UserSexPO
             return Collections.emptyMap();
         }
         return ListUtil.partition(list, 500).stream()
-                .flatMap(subs -> list(new LambdaQueryWrapper<UserSexPO>()
-                                .in(UserSexPO::getUserId, subs)
-                                .select(UserSexPO::getUserId, UserSexPO::getSex))
-                        .stream())
+                .flatMap(subs -> dslContext.select(Meta.USER_ID, Meta.SEX)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.USER_ID.in(subs))
+                        .fetchInto(UserSexPO.class).stream())
                 .collect(Collectors.toMap(UserSexPO::getUserId, UserSexPO::getSex, (o1, o2) -> o2));
     }
 
     @Override
     public long sexCount(Sex sex) {
-        return count(new QueryWrapper<UserSexPO>().lambda().eq(UserSexPO::getSex, sex.getIndex()));
+        Long count = dslContext.selectCount()
+                .from(Meta.TABLE_NAME)
+                .where(Meta.SEX.eq(sex.getIndex()))
+                .fetchOne(0, Long.class);
+        return count == null ? 0L : count;
     }
 
     @Override
     public List<Long> sexToUserId(Sex sex, int current, int size) {
-        Page<UserSexPO> page = page(
-                new Page<>(current, size),
-                new QueryWrapper<UserSexPO>()
-                        .lambda()
-                        .eq(UserSexPO::getSex, sex.getIndex())
-                        .select(UserSexPO::getUserId));
-        return page.getRecords().stream().parallel().map(UserSexPO::getUserId).collect(Collectors.toList());
+        return dslContext.select(Meta.USER_ID)
+                .from(Meta.TABLE_NAME)
+                .where(Meta.SEX.eq(sex.getIndex()))
+                .limit(PageUtil.offset(current, size), PageUtil.limit(size))
+                .fetchInto(UserSexPO.class).stream()
+                .map(UserSexPO::getUserId)
+                .collect(Collectors.toList());
     }
 
     @Override
     public boolean set(Long userId, Sex sex) {
-        Map<Long, Integer> userIdToSexMap = userIdToSex(Collections.singleton(userId));
-        Integer sexId = userIdToSexMap.get(userId);
-        UserSexPO po = new UserSexPO().setUserId(userId).setSex(sex.getIndex()).setUpdateTime(LocalDateTime.now());
-        if (sexId == null) {
-            return save(po);
+        Integer exists = userIdToSex(Collections.singleton(userId)).get(userId);
+        if (exists == null) {
+            return dslContext.insertInto(Meta.TABLE_NAME)
+                    .set(Meta.USER_ID, userId)
+                    .set(Meta.SEX, sex.getIndex())
+                    .set(Meta.UPDATE_TIME, LocalDateTime.now())
+                    .execute() > 0;
         } else {
-            return update(po, new LambdaQueryWrapper<UserSexPO>().eq(UserSexPO::getUserId, userId));
+            return dslContext.update(Meta.TABLE_NAME)
+                    .set(Meta.SEX, sex.getIndex())
+                    .set(Meta.UPDATE_TIME, LocalDateTime.now())
+                    .where(Meta.USER_ID.eq(userId))
+                    .execute() > 0;
         }
     }
 }

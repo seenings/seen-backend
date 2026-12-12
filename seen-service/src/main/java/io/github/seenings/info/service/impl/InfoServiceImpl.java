@@ -7,7 +7,12 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.web.bind.annotation.RequestBody;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.impl.SQLDataType;
+import org.jooq.Table;
+import org.jooq.impl.DSL;
 import io.github.seenings.address.http.HttpCityService;
 import io.github.seenings.address.http.HttpProvinceService;
 import io.github.seenings.article.enumeration.ContentType;
@@ -28,7 +33,6 @@ import io.github.seenings.info.http.HttpUserStatureService;
 import io.github.seenings.info.http.HttpUserWeightService;
 import io.github.seenings.info.http.HttpUserWorkPositionService;
 import io.github.seenings.info.http.HttpWorkPositionService;
-import io.github.seenings.info.mapper.InfoMapper;
 import io.github.seenings.info.model.BasicInfo;
 import io.github.seenings.info.model.PersonIntroduce;
 import io.github.seenings.info.model.UserInfo;
@@ -63,7 +67,23 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class InfoServiceImpl  implements InfoService {
 
-    private InfoMapper infoMapper;
+    /**
+     * 用户信息表元数据。
+     * <p>ID 声明 {@code generatedByDefaultAsIdentity()} 是 jOOQ 在 MySQL 方言下
+     * 通过 JDBC {@code getGeneratedKeys()} 取回自增主键的前提，缺失则为 null。</p>
+     */
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = DSL.table("user_info");
+        public static final Field<Integer> ID = DSL.field("id", SQLDataType.INTEGER.generatedByDefaultAsIdentity());
+        public static final Field<Long> USER_ID = DSL.field("user_id", Long.class);
+        public static final Field<String> NAME = DSL.field("name", String.class);
+        public static final Field<Integer> SEX = DSL.field("sex", Integer.class);
+        public static final Field<Integer> PROFILE_PHOTO_ID = DSL.field("profile_photo_id", Integer.class);
+        public static final Field<java.time.LocalDateTime> UPDATE_TIME = DSL.field("update_time", java.time.LocalDateTime.class);
+        public static final Field<java.time.LocalDateTime> CREATE_TIME = DSL.field("create_time", java.time.LocalDateTime.class);
+    }
+
+    private final DSLContext dslContext;
 
     private HttpUserMainPhotoService httpUserMainPhotoService;
 
@@ -103,7 +123,7 @@ public class InfoServiceImpl  implements InfoService {
         if (CollUtil.isEmpty(userIds)) {
             return Collections.emptyMap();
         }
-        return ListUtil.partition(new ArrayList<>(userIds), 100).parallelStream().flatMap(subs -> infoMapper.selectList(new QueryWrapper<Info>().lambda().in(Info::getUserId, subs).select(Info::getUserId, Info::getName)).stream()).collect(Collectors.toMap(Info::getUserId, Info::getName, (o1, o2) -> o2));
+        return ListUtil.partition(new ArrayList<>(userIds), 100).parallelStream().flatMap(subs -> dslContext.select(Meta.USER_ID, Meta.NAME).from(Meta.TABLE_NAME).where(Meta.USER_ID.in(subs)).fetchInto(Info.class).stream()).collect(Collectors.toMap(Info::getUserId, Info::getName, (o1, o2) -> o2));
     }
 
     /**
@@ -117,7 +137,7 @@ public class InfoServiceImpl  implements InfoService {
         if (CollUtil.isEmpty(userIds)) {
             return Collections.emptyMap();
         }
-        return ListUtil.partition(new ArrayList<>(userIds), 100).parallelStream().flatMap(subs -> infoMapper.selectList(new QueryWrapper<Info>().lambda().in(Info::getUserId, subs).select(Info::getUserId, Info::getProfilePhotoId)).stream()).collect(Collectors.toMap(Info::getUserId, Info::getProfilePhotoId, (o1, o2) -> o2));
+        return ListUtil.partition(new ArrayList<>(userIds), 100).parallelStream().flatMap(subs -> dslContext.select(Meta.USER_ID, Meta.PROFILE_PHOTO_ID).from(Meta.TABLE_NAME).where(Meta.USER_ID.in(subs)).fetchInto(Info.class).stream()).collect(Collectors.toMap(Info::getUserId, Info::getProfilePhotoId, (o1, o2) -> o2));
     }
 
 

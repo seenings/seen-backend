@@ -1,8 +1,5 @@
 package io.github.seenings.text.po;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 import lombok.experimental.Accessors;
 
@@ -12,7 +9,6 @@ import lombok.experimental.Accessors;
  * @author chixuehui
  * @since 2023-01-23
  */
-@TableName(value = "tag_user")
 @Data
 @Accessors(chain = true)
 public class TagUserPO {
@@ -20,7 +16,6 @@ public class TagUserPO {
     /**
      * 自增ID
      */
-    @TableId(type = IdType.AUTO)
     private Integer id;
 
     /**

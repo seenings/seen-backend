@@ -1,14 +1,15 @@
 package io.github.seenings.work.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import io.github.seenings.core.util.CollUtil;
 import io.github.seenings.work.po.UserWorkPositionPO;
 import io.github.seenings.info.service.UserWorkPositionService;
-import org.apache.ibatis.annotations.Mapper;
+import lombok.AllArgsConstructor;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
+import org.jooq.impl.SQLDataType;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -18,18 +19,33 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
+
 /**
  * UserWorkPositionPOServiceImpl
  *
  * @author chixuehui
  * @since 2022-10-16
  */
-@Mapper
-interface UserWorkPositionPOMapper extends BaseMapper<UserWorkPositionPO> {}
-
 @Service
-public class UserWorkPositionPOServiceImpl extends ServiceImpl<UserWorkPositionPOMapper, UserWorkPositionPO>
-        implements UserWorkPositionService {
+@AllArgsConstructor
+public class UserWorkPositionPOServiceImpl implements UserWorkPositionService {
+    /**
+     * 数据表元数据
+     */
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = table("user_work_position");
+        public static final Field<Integer> ID = field("id", SQLDataType.INTEGER.generatedByDefaultAsIdentity());
+        public static final Field<Long> USER_ID = field("user_id", Long.class);
+        public static final Field<Integer> POSITION = field("position", Integer.class);
+        public static final Field<LocalDateTime> UPDATE_TIME = field("update_time", LocalDateTime.class);
+    }
+
+    /**
+     * 数据库操作上下文
+     */
+    private DSLContext dslContext;
 
     @Override
     public Map<Long, Integer> userIdToPosition(Set<Long> userIds) {
@@ -37,26 +53,29 @@ public class UserWorkPositionPOServiceImpl extends ServiceImpl<UserWorkPositionP
         if (cn.hutool.core.collection.CollUtil.isEmpty(list)) {
             return Collections.emptyMap();
         }
-        SFunction<UserWorkPositionPO, Integer> getValue = UserWorkPositionPO::getPosition;
-        SFunction<UserWorkPositionPO, Long> getKey = UserWorkPositionPO::getUserId;
         return ListUtil.partition(list, 500).stream()
-                .flatMap(
-                        subs -> list(new LambdaQueryWrapper<UserWorkPositionPO>()
-                                        .in(getKey, subs)
-                                        .select(getKey, getValue))
-                                .stream())
-                .collect(Collectors.toMap(getKey, getValue, (o1, o2) -> o2));
+                .flatMap(subs -> dslContext.select(Meta.USER_ID, Meta.POSITION)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.USER_ID.in(subs))
+                        .fetchInto(UserWorkPositionPO.class).stream())
+                .collect(Collectors.toMap(UserWorkPositionPO::getUserId, UserWorkPositionPO::getPosition, (o1, o2) -> o2));
     }
 
     @Override
     public boolean set(Long userId, Integer position) {
         Integer exists = userIdToPosition(Collections.singleton(userId)).get(userId);
-        var po =
-                new UserWorkPositionPO().setUserId(userId).setPosition(position).setUpdateTime(LocalDateTime.now());
         if (exists == null) {
-            return save(po);
+            return dslContext.insertInto(Meta.TABLE_NAME)
+                    .set(Meta.USER_ID, userId)
+                    .set(Meta.POSITION, position)
+                    .set(Meta.UPDATE_TIME, LocalDateTime.now())
+                    .execute() > 0;
         } else {
-            return update(po, new LambdaQueryWrapper<UserWorkPositionPO>().eq(UserWorkPositionPO::getUserId, userId));
+            return dslContext.update(Meta.TABLE_NAME)
+                    .set(Meta.POSITION, position)
+                    .set(Meta.UPDATE_TIME, LocalDateTime.now())
+                    .where(Meta.USER_ID.eq(userId))
+                    .execute() > 0;
         }
     }
 }

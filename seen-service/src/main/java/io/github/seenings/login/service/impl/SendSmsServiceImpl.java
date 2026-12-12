@@ -2,11 +2,10 @@ package io.github.seenings.login.service.impl;
 
 import java.time.LocalDateTime;
 
-import io.github.seenings.login.mapper.SmsCodeMapper;
 import lombok.AllArgsConstructor;
+import org.jooq.DSLContext;
 import org.springframework.stereotype.Service;
 
-import io.github.seenings.login.entity.SmsCode;
 import io.github.seenings.login.service.SendSmsService;
 import io.github.seenings.sys.service.SysService;
 
@@ -16,9 +15,10 @@ import cn.hutool.core.util.RandomUtil;
 @AllArgsConstructor
 @Service
 public class SendSmsServiceImpl implements SendSmsService {
-    private SysService sysService;
+    private final SysService sysService;
 
-    private SmsCodeMapper smsCodeMapper;
+    private final DSLContext dslContext;
+
     @Override
     public void sendSmsCode(String phone, int smsCode) {
         // 调用第三方短信api服务向客户手机发送验证码
@@ -39,12 +39,12 @@ public class SendSmsServiceImpl implements SendSmsService {
             sendSmsCode(phone, smsCode);
         }
         // 存入数据库
-        SmsCode entity = new SmsCode();
-        entity.setPhone(phone);
-        entity.setSmsCode(smsCode);
-        entity.setSmsId(smsId);
-        entity.setUpdateTime(LocalDateTime.now());
-        smsCodeMapper.insert(entity);
+        dslContext.insertInto(SmsCodeServiceImpl.Meta.TABLE_NAME)
+                .set(SmsCodeServiceImpl.Meta.PHONE, phone)
+                .set(SmsCodeServiceImpl.Meta.SMS_CODE, smsCode)
+                .set(SmsCodeServiceImpl.Meta.SMS_ID, smsId)
+                .set(SmsCodeServiceImpl.Meta.UPDATE_TIME, LocalDateTime.now())
+                .execute();
         return smsId;
     }
 }

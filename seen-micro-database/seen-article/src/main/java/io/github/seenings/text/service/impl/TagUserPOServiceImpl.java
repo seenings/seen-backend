@@ -1,13 +1,15 @@
 package io.github.seenings.text.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import io.github.seenings.core.util.CollUtil;
 import io.github.seenings.text.po.TagUserPO;
 import io.github.seenings.text.service.TagUserService;
 import lombok.AllArgsConstructor;
-import org.apache.ibatis.annotations.Mapper;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
+import org.jooq.impl.SQLDataType;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collections;
@@ -16,44 +18,45 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
+
 /**
  * TagUserPOServiceImpl
  *
  * @author chixuehui
  * @since 2023-01-23
  */
-@Mapper
-interface TagUserPOMapper extends BaseMapper<TagUserPO> {}
-
 @AllArgsConstructor
 @Repository
-public class TagUserPOServiceImpl   implements TagUserService {
-
-    private TagUserPOMapper tagUserPOMapper;
+public class TagUserPOServiceImpl implements TagUserService {
     /**
-     * 保存用户标签
-     * @param userId    用户ID
-     * @param tagIds    标签ID
-     * @return  用户标签的记录ID
+     * 数据表元数据
      */
-    @Override
-    public List<Integer> deleteAndSave(Long userId, List<Integer> tagIds) {
-        tagUserPOMapper.delete(new QueryWrapper<TagUserPO>().lambda().eq(TagUserPO::getUserId, userId));
-        return tagIds.stream()
-                .map(tagId -> {
-                    TagUserPO po = new TagUserPO().setUserId(userId).setTagId(tagId);
-                    tagUserPOMapper.insert(po);
-                    return po.getId();
-                })
-                .collect(Collectors.toList());
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = table("tag_user");
+        public static final Field<Integer> ID = field("id", SQLDataType.INTEGER.generatedByDefaultAsIdentity());
+        public static final Field<Long> USER_ID = field("user_id", Long.class);
+        public static final Field<Integer> TAG_ID = field("tag_id", Integer.class);
     }
 
     /**
-     * 根据用户ID获取标签ID
-     *
-     * @param userIds 用户ID
-     * @return 用户ID对应标签ID
+     * 数据库操作上下文
      */
+    private DSLContext dslContext;
+
+    @Override
+    public List<Integer> deleteAndSave(Long userId, List<Integer> tagIds) {
+        dslContext.deleteFrom(Meta.TABLE_NAME).where(Meta.USER_ID.eq(userId)).execute();
+        return tagIds.stream()
+                .map(tagId -> dslContext.insertInto(Meta.TABLE_NAME)
+                        .set(Meta.USER_ID, userId)
+                        .set(Meta.TAG_ID, tagId)
+                        .returningResult(Meta.ID)
+                        .fetchOptional().map(r -> r.get(Meta.ID)).orElse(null))
+                .collect(Collectors.toList());
+    }
+
     @Override
     public Map<Long, List<Integer>> userIdToTagId(Set<Long> userIds) {
         List<Long> list = CollUtil.valueIsNullToList(userIds);
@@ -62,21 +65,14 @@ public class TagUserPOServiceImpl   implements TagUserService {
         }
         return ListUtil.partition(list, 100).stream()
                 .parallel()
-                .flatMap(subs -> tagUserPOMapper.selectList(new QueryWrapper<TagUserPO>()
-                                .lambda()
-                                .in(TagUserPO::getUserId, subs)
-                                .select(TagUserPO::getUserId, TagUserPO::getTagId))
-                        .stream())
+                .flatMap(subs -> dslContext.select(Meta.USER_ID, Meta.TAG_ID)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.USER_ID.in(subs))
+                        .fetchInto(TagUserPO.class).stream())
                 .collect(Collectors.groupingBy(
                         TagUserPO::getUserId, Collectors.mapping(TagUserPO::getTagId, Collectors.toList())));
     }
 
-    /**
-     * 根据标签ID获取用户ID
-     *
-     * @param tagIds 标签ID
-     * @return 标签ID对应用户ID
-     */
     @Override
     public Map<Integer, Set<Long>> tagIdToUserId(Set<Integer> tagIds) {
         List<Integer> list = CollUtil.valueIsNullToList(tagIds);
@@ -85,11 +81,10 @@ public class TagUserPOServiceImpl   implements TagUserService {
         }
         return ListUtil.partition(list, 100).stream()
                 .parallel()
-                .flatMap(subs -> tagUserPOMapper.selectList(new QueryWrapper<TagUserPO>()
-                                .lambda()
-                                .in(TagUserPO::getTagId, subs)
-                                .select(TagUserPO::getUserId, TagUserPO::getTagId))
-                        .stream())
+                .flatMap(subs -> dslContext.select(Meta.USER_ID, Meta.TAG_ID)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.TAG_ID.in(subs))
+                        .fetchInto(TagUserPO.class).stream())
                 .collect(Collectors.groupingBy(
                         TagUserPO::getTagId, Collectors.mapping(TagUserPO::getUserId, Collectors.toSet())));
     }

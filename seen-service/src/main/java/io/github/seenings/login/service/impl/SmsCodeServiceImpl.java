@@ -1,12 +1,18 @@
 package io.github.seenings.login.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import io.github.seenings.login.entity.SmsCode;
-import io.github.seenings.login.mapper.SmsCodeMapper;
 import io.github.seenings.login.service.ISmsCodeService;
 import io.github.seenings.sys.service.SysService;
 import lombok.AllArgsConstructor;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.impl.SQLDataType;
+import org.jooq.Table;
+import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
+
+import java.time.LocalDateTime;
 
 /**
  * <p>
@@ -18,11 +24,23 @@ import org.springframework.stereotype.Repository;
  */
 @AllArgsConstructor
 @Repository
-public class SmsCodeServiceImpl  implements ISmsCodeService {
+public class SmsCodeServiceImpl implements ISmsCodeService {
 
-    private  SmsCodeMapper smsCodeMapper;
+    /**
+     * 短信验证码表元数据。
+     */
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = DSL.table("sms_code");
+        public static final Field<Integer> ID = DSL.field("id", SQLDataType.INTEGER.generatedByDefaultAsIdentity());
+        public static final Field<String> PHONE = DSL.field("phone", String.class);
+        public static final Field<Integer> SMS_ID = DSL.field("sms_id", Integer.class);
+        public static final Field<Integer> SMS_CODE = DSL.field("sms_code", Integer.class);
+        public static final Field<LocalDateTime> UPDATE_TIME = DSL.field("update_time", LocalDateTime.class);
+    }
 
-    private SysService sysService;
+    private final DSLContext dslContext;
+
+    private final SysService sysService;
 
     @Override
     public boolean validate(String phone, Integer smsId, Integer smsCode) {
@@ -30,11 +48,10 @@ public class SmsCodeServiceImpl  implements ISmsCodeService {
         if (!sysService.isProd()) {
             return true;
         }
-        Long integer = smsCodeMapper.selectCount(new QueryWrapper<SmsCode>().lambda()
-                .eq(SmsCode::getPhone, phone)
-                .eq(SmsCode::getSmsId, smsId)
-                .eq(SmsCode::getSmsCode, smsCode)
-        );
-        return integer == 1;
+        int count = dslContext.fetchCount(Meta.TABLE_NAME,
+                Meta.PHONE.eq(phone),
+                Meta.SMS_ID.eq(smsId),
+                Meta.SMS_CODE.eq(smsCode));
+        return count == 1;
     }
 }

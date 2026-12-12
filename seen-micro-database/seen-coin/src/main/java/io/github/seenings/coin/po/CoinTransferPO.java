@@ -1,8 +1,5 @@
 package io.github.seenings.coin.po;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
 import java.util.Date;
@@ -11,13 +8,11 @@ import java.util.Date;
  * 用户充值
  *
  */
-@TableName(value = "coin_transfer")
 @Data
 public class CoinTransferPO {
     /**
      * 自增ID，充值单ID
      */
-    @TableId(type = IdType.AUTO)
     private Integer id;
 
     /**

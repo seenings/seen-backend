@@ -80,7 +80,7 @@ cd ~\IdeaProjects\seenings\seen-backend;
 
 ```powershell
 git add .;
-git commit -m "升级包 #79";
+git commit -m "feat: 手机上传图片已处理、手机验证码不做处理、jooq替换，closes #81";
 git pull origin main --rebase;
 $tag = "v$env:SEEN_VERSION";
 git tag -a $tag -m "发布版本 $env:SEEN_VERSION";

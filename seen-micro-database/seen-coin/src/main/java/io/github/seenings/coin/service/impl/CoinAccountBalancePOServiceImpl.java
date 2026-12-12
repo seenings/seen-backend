@@ -1,14 +1,15 @@
 package io.github.seenings.coin.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import io.github.seenings.coin.po.CoinAccountBalancePO;
 import io.github.seenings.account.service.CoinAccountBalanceService;
 import io.github.seenings.core.util.CollUtil;
 import lombok.AllArgsConstructor;
-import org.apache.ibatis.annotations.Mapper;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
+import org.jooq.impl.SQLDataType;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -18,22 +19,35 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
+
 /**
  * CoinAccountBalancePOServiceImpl
  *
  * @author chixuehui
  * @since 2023-01-01
  */
-@Mapper
-interface CoinAccountBalancePOMapper extends BaseMapper<CoinAccountBalancePO> {
-}
-
 @AllArgsConstructor
 @Repository
-public class CoinAccountBalancePOServiceImpl
-        implements CoinAccountBalanceService {
+public class CoinAccountBalancePOServiceImpl implements CoinAccountBalanceService {
+    /**
+     * 数据表元数据
+     */
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = table("coin_account_balance");
+        public static final Field<Integer> ID = field("id", SQLDataType.INTEGER.generatedByDefaultAsIdentity());
+        public static final Field<Long> ACCOUNT_ID = field("account_id", Long.class);
+        public static final Field<Integer> COIN_AMOUNT = field("coin_amount", Integer.class);
+        public static final Field<LocalDateTime> CHANGE_TIME = field("change_time", LocalDateTime.class);
+        public static final Field<LocalDateTime> UPDATE_TIME = field("update_time", LocalDateTime.class);
+        public static final Field<LocalDateTime> CREATE_TIME = field("create_time", LocalDateTime.class);
+    }
 
-    private CoinAccountBalancePOMapper coinAccountBalancePOMapper;
+    /**
+     * 数据库操作上下文
+     */
+    private DSLContext dslContext;
 
     /**
      * 根据账户ID获取余额
@@ -43,18 +57,16 @@ public class CoinAccountBalancePOServiceImpl
      */
     @Override
     public Map<Long, Integer> accountIdCoinAmount(Set<Long> accountIds) {
-
         List<Long> list = CollUtil.valueIsNullToList(accountIds);
         if (CollUtil.isEmpty(list)) {
             return Collections.emptyMap();
         }
         return ListUtil.partition(list, 100).stream()
                 .parallel()
-                .flatMap(subs -> coinAccountBalancePOMapper.selectList(new QueryWrapper<CoinAccountBalancePO>()
-                        .lambda()
-                        .in(CoinAccountBalancePO::getAccountId, subs)
-                        .select(CoinAccountBalancePO::getAccountId, CoinAccountBalancePO::getCoinAmount))
-                        .stream())
+                .flatMap(subs -> dslContext.select(Meta.ACCOUNT_ID, Meta.COIN_AMOUNT)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.ACCOUNT_ID.in(subs))
+                        .fetchInto(CoinAccountBalancePO.class).stream())
                 .collect(Collectors.toMap(
                         CoinAccountBalancePO::getAccountId, CoinAccountBalancePO::getCoinAmount, (o1, o2) -> o2));
     }
@@ -68,23 +80,23 @@ public class CoinAccountBalancePOServiceImpl
      */
     @Override
     public boolean set(Long accountId, Integer amount) {
-        Integer existsCoinAmount =
-                accountIdCoinAmount(Collections.singleton(accountId)).get(accountId);
+        Integer existsCoinAmount = accountIdCoinAmount(Collections.singleton(accountId)).get(accountId);
         LocalDateTime now = LocalDateTime.now();
-        CoinAccountBalancePO po = new CoinAccountBalancePO()
-                .setCoinAmount(amount)
-                .setChangeTime(now)
-                .setUpdateTime(now);
         if (existsCoinAmount != null) {
-            return coinAccountBalancePOMapper.update(
-                    po,
-                    new UpdateWrapper<CoinAccountBalancePO>()
-                            .lambda()
-                            .eq(CoinAccountBalancePO::getAccountId, accountId))>0;
+            return dslContext.update(Meta.TABLE_NAME)
+                    .set(Meta.COIN_AMOUNT, amount)
+                    .set(Meta.CHANGE_TIME, now)
+                    .set(Meta.UPDATE_TIME, now)
+                    .where(Meta.ACCOUNT_ID.eq(accountId))
+                    .execute() > 0;
         } else {
-            po.setCreateTime(now);
-            po.setAccountId(accountId);
-            return coinAccountBalancePOMapper.insert(po)>0;
+            return dslContext.insertInto(Meta.TABLE_NAME)
+                    .set(Meta.COIN_AMOUNT, amount)
+                    .set(Meta.CHANGE_TIME, now)
+                    .set(Meta.UPDATE_TIME, now)
+                    .set(Meta.CREATE_TIME, now)
+                    .set(Meta.ACCOUNT_ID, accountId)
+                    .execute() > 0;
         }
     }
 
@@ -97,17 +109,13 @@ public class CoinAccountBalancePOServiceImpl
      */
     @Override
     public boolean add(Long accountId, Integer offsetAmount) {
-        Integer existsCoinAmount =
-                accountIdCoinAmount(Collections.singleton(accountId)).get(accountId);
+        Integer existsCoinAmount = accountIdCoinAmount(Collections.singleton(accountId)).get(accountId);
         LocalDateTime now = LocalDateTime.now();
-        CoinAccountBalancePO po = new CoinAccountBalancePO()
-                .setCoinAmount(existsCoinAmount + offsetAmount)
-                .setChangeTime(now)
-                .setUpdateTime(now);
-        return coinAccountBalancePOMapper.update(
-                po,
-                new UpdateWrapper<CoinAccountBalancePO>()
-                        .lambda()
-                        .eq(CoinAccountBalancePO::getAccountId, accountId))>0;
+        return dslContext.update(Meta.TABLE_NAME)
+                .set(Meta.COIN_AMOUNT, existsCoinAmount + offsetAmount)
+                .set(Meta.CHANGE_TIME, now)
+                .set(Meta.UPDATE_TIME, now)
+                .where(Meta.ACCOUNT_ID.eq(accountId))
+                .execute() > 0;
     }
 }

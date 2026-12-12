@@ -1,14 +1,15 @@
 package io.github.seenings.photo.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import io.github.seenings.core.util.CollUtil;
 import io.github.seenings.photo.po.UserMainPhotoPO;
 import io.github.seenings.info.service.UserMainPhotoService;
-import org.apache.ibatis.annotations.Mapper;
+import lombok.AllArgsConstructor;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
+import org.jooq.impl.SQLDataType;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -18,43 +19,63 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.table;
+
 /**
  * UserMainPhotoPOServiceImpl
  *
  * @author chixuehui
  * @since 2022-10-16
  */
-@Mapper
-interface UserMainPhotoPOMapper extends BaseMapper<UserMainPhotoPO> {}
-
 @Service
-public class UserMainPhotoPOServiceImpl extends ServiceImpl<UserMainPhotoPOMapper, UserMainPhotoPO>
-        implements UserMainPhotoService {
+@AllArgsConstructor
+public class UserMainPhotoPOServiceImpl implements UserMainPhotoService {
+    /**
+     * 数据表元数据
+     */
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = table("user_main_photo");
+        public static final Field<Integer> ID = field("id", SQLDataType.INTEGER.generatedByDefaultAsIdentity());
+        public static final Field<Long> USER_ID = field("user_id", Long.class);
+        public static final Field<Integer> PHOTO_ID = field("photo_id", Integer.class);
+        public static final Field<LocalDateTime> UPDATE_TIME = field("update_time", LocalDateTime.class);
+    }
+
+    /**
+     * 数据库操作上下文
+     */
+    private DSLContext dslContext;
+
     @Override
     public Map<Long, Integer> userIdPhotoId(Set<Long> userIds) {
         List<Long> list = CollUtil.valueIsNullToList(userIds);
         if (cn.hutool.core.collection.CollUtil.isEmpty(list)) {
             return Collections.emptyMap();
         }
-        SFunction<UserMainPhotoPO, Integer> getValue = UserMainPhotoPO::getPhotoId;
-        SFunction<UserMainPhotoPO, Long> getKey = UserMainPhotoPO::getUserId;
         return ListUtil.partition(list, 500).stream()
-                .flatMap(subs ->
-                        list(new LambdaQueryWrapper<UserMainPhotoPO>()
-                                        .in(getKey, subs)
-                                        .select(getKey, getValue))
-                                .stream())
-                .collect(Collectors.toMap(getKey, getValue, (o1, o2) -> o2));
+                .flatMap(subs -> dslContext.select(Meta.USER_ID, Meta.PHOTO_ID)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.USER_ID.in(subs))
+                        .fetchInto(UserMainPhotoPO.class).stream())
+                .collect(Collectors.toMap(UserMainPhotoPO::getUserId, UserMainPhotoPO::getPhotoId, (o1, o2) -> o2));
     }
 
     @Override
     public boolean set(Long userId, Integer photoId) {
         Integer exists = userIdPhotoId(Collections.singleton(userId)).get(userId);
-        var po = new UserMainPhotoPO().setUserId(userId).setPhotoId(photoId).setUpdateTime(LocalDateTime.now());
         if (exists == null) {
-            return save(po);
+            return dslContext.insertInto(Meta.TABLE_NAME)
+                    .set(Meta.USER_ID, userId)
+                    .set(Meta.PHOTO_ID, photoId)
+                    .set(Meta.UPDATE_TIME, LocalDateTime.now())
+                    .execute() > 0;
         } else {
-            return update(po, new LambdaQueryWrapper<UserMainPhotoPO>().eq(UserMainPhotoPO::getUserId, userId));
+            return dslContext.update(Meta.TABLE_NAME)
+                    .set(Meta.PHOTO_ID, photoId)
+                    .set(Meta.UPDATE_TIME, LocalDateTime.now())
+                    .where(Meta.USER_ID.eq(userId))
+                    .execute() > 0;
         }
     }
 }

@@ -1,16 +1,21 @@
 package io.github.seenings.voice.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import io.github.seenings.core.util.CollUtil;
 import io.github.seenings.sys.util.ListUtils;
 import io.github.seenings.sys.constant.PublicConstant;
 import io.github.seenings.voice.entity.Voice;
-import io.github.seenings.voice.mapper.VoiceMapper;
 import io.github.seenings.voice.service.IVoiceService;
 import lombok.AllArgsConstructor;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.impl.SQLDataType;
+import org.jooq.Table;
+import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -29,13 +34,29 @@ import java.util.stream.Collectors;
 @Repository
 public class VoiceServiceImpl  implements IVoiceService {
 
-    private VoiceMapper voiceMapper;
+    /**
+     * 语音表元数据。
+     * <p>ID 声明 {@code generatedByDefaultAsIdentity()} 是 jOOQ 在 MySQL 方言下
+     * 通过 JDBC {@code getGeneratedKeys()} 取回自增主键的前提，缺失则为 null。</p>
+     */
+    public static class Meta {
+        public static final Table<Record> TABLE_NAME = DSL.table("voice");
+        public static final Field<Integer> ID = DSL.field("id", SQLDataType.INTEGER.generatedByDefaultAsIdentity());
+        public static final Field<String> PATH = DSL.field("path", String.class);
+        public static final Field<Integer> DELETED = DSL.field("deleted", Integer.class);
+        public static final Field<LocalDateTime> UPDATE_TIME = DSL.field("update_time", LocalDateTime.class);
+        public static final Field<Long> UPDATE_USER = DSL.field("update_user", Long.class);
+    }
+
+    private final DSLContext dslContext;
+
     @Override
     public Integer setPath(String path, Long userId) {
-        Voice entity = new Voice();
-        entity.setPath(path);
-        voiceMapper.insert(entity);
-        return entity.getId();
+        // 与原实现保持一致：仅写入 path，update_user 由数据库默认值填充
+        return dslContext.insertInto(Meta.TABLE_NAME)
+                .set(Meta.PATH, path)
+                .returningResult(Meta.ID)
+                .fetchOptional().map(r -> r.get(Meta.ID)).orElse(null);
     }
 
     /**
@@ -64,6 +85,11 @@ public class VoiceServiceImpl  implements IVoiceService {
         if (CollUtil.isEmpty(voiceIdList)) {
             return Collections.emptyMap();
         }
-        return ListUtil.partition(voiceIdList, 500).stream().flatMap(subs -> voiceMapper.selectList(new QueryWrapper<Voice>().lambda().in(Voice::getId, subs).select(Voice::getId, Voice::getPath)).stream()).collect(Collectors.toMap(Voice::getId, Voice::getPath, (o1, o2) -> o2));
+        return ListUtil.partition(voiceIdList, 500).stream().flatMap(subs ->
+                dslContext.select(Meta.ID, Meta.PATH)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.ID.in(subs))
+                        .fetchInto(Voice.class).stream()
+        ).collect(Collectors.toMap(Voice::getId, Voice::getPath, (o1, o2) -> o2));
     }
 }

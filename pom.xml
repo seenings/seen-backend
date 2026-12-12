@@ -13,7 +13,7 @@
     <artifactId>seen-backend</artifactId>
     <name>seen-backend</name>
     <packaging>pom</packaging>
-    <version>0.1.105</version>
+    <version>0.1.106</version>
     <properties>
         <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
         <hutool-all.version>5.8.48</hutool-all.version>
@@ -30,7 +30,6 @@
         <maven-site-plugin.version>3.22.0</maven-site-plugin.version>
         <maven-surefire-report-plugin.version>3.6.1</maven-surefire-report-plugin.version>
         <minio.version>9.0.4</minio.version>
-        <mybatis-plus.version>3.5.18.1</mybatis-plus.version>
         <poi.version>6.0.0</poi.version>
         <seen.version>${project.version}</seen.version>
         <spring-ai.version>2.1.0</spring-ai.version>
@@ -116,13 +115,6 @@
             </dependency>
 
             <!--import 从前往后引用-->
-            <dependency>
-                <groupId>com.baomidou</groupId>
-                <artifactId>mybatis-plus-bom</artifactId>
-                <version>${mybatis-plus.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
             <dependency>
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
