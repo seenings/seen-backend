@@ -49,9 +49,7 @@ io.github.seenings.core.enumeration
 io.github.seenings.core.util
 io.github.seenings.extra.util
 io.github.seenings.file.controller
-io.github.seenings.file.entity
 io.github.seenings.file.enumeration
-io.github.seenings.file.mapper
 io.github.seenings.file.model
 io.github.seenings.file.po
 io.github.seenings.file.service
@@ -61,7 +59,6 @@ io.github.seenings.info.converter
 io.github.seenings.info.entity
 io.github.seenings.info.enumeration
 io.github.seenings.info.http
-io.github.seenings.info.mapper
 io.github.seenings.info.model
 io.github.seenings.info.po
 io.github.seenings.info.service
@@ -77,7 +74,6 @@ io.github.seenings.introduce.service.impl
 io.github.seenings.introduce.util
 io.github.seenings.login.controller
 io.github.seenings.login.entity
-io.github.seenings.login.mapper
 io.github.seenings.login.service
 io.github.seenings.login.service.impl
 io.github.seenings.photo.api.impl
@@ -99,7 +95,6 @@ io.github.seenings.recommend.service.impl
 io.github.seenings.school.controller
 io.github.seenings.school.enumeration
 io.github.seenings.school.http
-io.github.seenings.school.mapper
 io.github.seenings.school.model
 io.github.seenings.school.po
 io.github.seenings.school.service
@@ -135,7 +130,6 @@ io.github.seenings.trade.http
 io.github.seenings.trade.service
 io.github.seenings.voice.controller
 io.github.seenings.voice.entity
-io.github.seenings.voice.mapper
 io.github.seenings.voice.service
 io.github.seenings.voice.service.impl
 io.github.seenings.work.controller
@@ -146,7 +140,6 @@ io.github.seenings.work.service.impl
 io.github.seenings.zone.controller
 io.github.seenings.zone.controller.impl
 io.github.seenings.zone.entity
-io.github.seenings.zone.mapper
 io.github.seenings.zone.model
 io.github.seenings.zone.service
 io.github.seenings.zone.service.impl

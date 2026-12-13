@@ -33,11 +33,9 @@ io.github.seenings.recommend.controller
 io.github.seenings.recommend.po
 io.github.seenings.recommend.service.impl
 io.github.seenings.school.controller
-io.github.seenings.school.mapper
 io.github.seenings.school.po
 io.github.seenings.school.service.impl
 io.github.seenings.school.util
-io.github.seenings.sys.config
 io.github.seenings.text.controller
 io.github.seenings.text.po
 io.github.seenings.text.service.impl
