@@ -72,5 +72,9 @@ jobs:
           # scm-publish 底层用 JGit 走 HTTPS，配置 credential helper 用 token 认证
           git config --global credential.helper store
           echo "https://x-access-token:${GITHUB_TOKEN}@github.com" > "$HOME/.git-credentials"
+          # scm-publish 会 clone gh-pages 到临时目录并提交，runner 默认没有提交身份
+          # 必须用 --global，临时目录里的 commit 才能读到；否则报 Author identity unknown
+          git config --global user.name "chixuehui"
+          git config --global user.email "chixuehui@hotmail.com"
           # 发布站点到配置的 SCM 仓库
           mvn scm-publish:publish-scm -s "$RUNNER_TEMP/site-settings.xml"
