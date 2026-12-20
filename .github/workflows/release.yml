@@ -36,8 +36,6 @@ jobs:
           KEY_FILE="$RUNNER_TEMP/gpg/private-key"
           # 写入 Secret 原始内容（不直接打印内容，避免泄露）
           printf '%s' "$GPG_PRIVATE_KEY" > "$KEY_FILE"
-          # 输出脱敏后的长度特征，便于定位 Secret 格式问题且不泄露私钥内容
-          echo "secret-length=${#GPG_PRIVATE_KEY}, line-count=$(printf '%s' "$GPG_PRIVATE_KEY" | wc -l)"
           IMPORTED=0
           # 候选0：若内容中包含 PGP armor 块，先截取 BEGIN~END 并去掉 CR/首尾引号等干扰字符后导入
           if grep -q -- "-----BEGIN PGP" "$KEY_FILE"; then
