@@ -21,8 +21,43 @@ jobs:
             ${{ runner.os }}-m2
       - id: install-secret-key
         name: Install gpg secret key
+        # 通过环境变量传入，避免 secrets 中的换行/特殊字符被 shell 直接拼接破坏
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
         run: |
-          cat <(echo -e "${{ secrets.GPG_PRIVATE_KEY }}") | gpg --batch --import
+          # 先校验 Secret 是否为空，给出明确报错，避免 gpg 只提示 no valid OpenPGP data
+          if [ -z "${GPG_PRIVATE_KEY//[[:space:]]/}" ]; then
+            echo "::error::仓库 Secret 未配置或为空：GPG_PRIVATE_KEY（需要 ASCII armor 的 OpenPGP 私钥，包含 BEGIN/END PGP PRIVATE KEY BLOCK）"
+            exit 1
+          fi
+          # 私钥文件放到临时目录，权限收紧
+          mkdir -p "$RUNNER_TEMP/gpg"
+          chmod 700 "$RUNNER_TEMP/gpg"
+          KEY_FILE="$RUNNER_TEMP/gpg/private-key.asc"
+          # 原样写入 Secret 内容
+          printf '%s' "$GPG_PRIVATE_KEY" > "$KEY_FILE"
+          # 兼容单行带字面量 \n 的写法：还原为真实换行后再继续
+          if ! grep -q "BEGIN PGP PRIVATE KEY BLOCK" "$KEY_FILE" && grep -q '\\n' "$KEY_FILE"; then
+            printf '%b' "$(cat "$KEY_FILE")" > "$KEY_FILE.tmp"
+            mv "$KEY_FILE.tmp" "$KEY_FILE"
+          fi
+          # 兼容 Secret 中存放 base64 编码私钥的写法：不是明文 armor 时尝试解码
+          if ! grep -q "BEGIN PGP PRIVATE KEY BLOCK" "$KEY_FILE"; then
+            if base64 --decode "$KEY_FILE" > "$KEY_FILE.decoded" 2>/dev/null; then
+              mv "$KEY_FILE.decoded" "$KEY_FILE"
+            else
+              rm -f "$KEY_FILE.decoded"
+            fi
+          fi
+          # 最终校验确实是 OpenPGP 私钥，不是则明确报错
+          if ! grep -q "BEGIN PGP PRIVATE KEY BLOCK" "$KEY_FILE"; then
+            echo "::error::Secret GPG_PRIVATE_KEY 内容不是有效的 OpenPGP ASCII 私钥（缺少 BEGIN PGP PRIVATE KEY BLOCK 头，请检查导出格式是否为 gpg --armor --export-secret-keys）"
+            rm -f "$KEY_FILE" "$KEY_FILE.decoded"
+            exit 1
+          fi
+          # 导入私钥并列出密钥 ID 方便核对
+          gpg --batch --import "$KEY_FILE"
+          rm -f "$KEY_FILE" "$KEY_FILE.decoded"
           gpg --list-secret-keys --keyid-format LONG
       - name: Setup Java JDK
         uses: actions/setup-java@v5
@@ -37,10 +72,7 @@ jobs:
           server-username: SERVER_USERNAME
           # Environment variable name for password or token for authentication to the Apache Maven repository. Default is $GITHUB_TOKEN
           server-password: SERVER_PASSWORD
-          # GPG private key to import. Default is empty string.
-          gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
-          # Environment variable name for the GPG private key passphrase. Default is $GPG_PASSPHRASE.
-          gpg-passphrase: ${{ secrets.GPG_PASSPHRASE }}
+          # 私钥已在上一步手动导入，这里不再重复配置 gpg-private-key，避免重复导入与格式限制
           # Name of the build platform to cache dependencies. It can be "maven", "gradle" or "sbt".
           cache: maven
       - name: Publish to Apache Maven Central
@@ -50,6 +82,8 @@ jobs:
         env:
           SERVER_USERNAME: ${{ secrets.NEXUS_USERNAME }}
           SERVER_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
+          # maven-gpg-plugin 直接读取该环境变量作为私钥口令（无口令时为空即可）
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
       - name: Generate and publish site
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
