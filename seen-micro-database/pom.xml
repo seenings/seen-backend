@@ -6,7 +6,7 @@
     <parent>
         <groupId>io.github.seenings</groupId>
         <artifactId>seen-backend</artifactId>
-        <version>0.1.108</version>
+        <version>0.1.109</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
     <artifactId>seen-micro-database</artifactId>
@@ -38,6 +38,12 @@
             <version>7.11.0</version>
             <scope>test</scope>
         </dependency>
+        <!--JUnit5 单元测试（部分模块保留 contextLoads 测试）-->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!--seen spring-->
         <dependency>
             <groupId>io.github.seenings</groupId>
@@ -51,7 +57,7 @@
         <!--web-->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
         <dependency>
             <groupId>com.mysql</groupId>

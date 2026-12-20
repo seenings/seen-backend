@@ -6,7 +6,7 @@
     <parent>
         <groupId>io.github.seenings</groupId>
         <artifactId>seen-common</artifactId>
-        <version>0.1.108</version>
+        <version>0.1.109</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
     <artifactId>seen-api</artifactId>
@@ -17,10 +17,6 @@
         <dependency>
             <groupId>io.github.seenings</groupId>
             <artifactId>seen-core</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter</artifactId>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>

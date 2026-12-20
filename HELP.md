@@ -1,6 +1,6 @@
 # seen-backend 操作手册
 
-本文档整理项目的环境配置、版本发布和站点文档发布流程。
+本文档整理项目的环境配置、版本发布和站点文档发布流程。项目介绍见 [README.md](README.md)（简体中文）/ [README.en.md](README.en.md)（English），本文件只保留可直接执行的配置、构建、部署与发布命令。
 
 ## 目录
 
@@ -9,26 +9,13 @@
 - [三、Git 版本发布](#三git-版本发布)
 - [四、站点文档发布](#四站点文档发布)
 - [五、GPG 签名配置](#五gpg-签名配置)
+- [六、GraalVM 原生镜像构建](#六graalvm-原生镜像构建)
 
 ## 一、环境准备
 
 执行发布或构建前，请先完成 JDK、项目版本号和环境变量配置。
 
-### 1. macOS
-
-读取项目根目录中的 `version.txt`，并配置 JDK 路径：
-
-```shell
-export SEEN_VERSION=$(cat version.txt | tr -d '\n' | tr -d ' ')
-export JAVA_HOME="~/Library/Java/JavaVirtualMachines/openjdk-25/Contents/Home"
-
-# 校验配置
-echo "SEEN_VERSION=$SEEN_VERSION"
-echo "JAVA_HOME=$JAVA_HOME"
-"$JAVA_HOME/bin/java" -version
-```
-
-### 2. Windows 11 PowerShell
+### Windows 11 PowerShell
 
 #### 配置环境变量
 
@@ -43,7 +30,7 @@ edit D:\Users\CXH\data\secret\.env.secret.txt
 ```powershell
 $secretFile = "D:\Users\CXH\data\secret\.env.secret.txt";
 
-Get-Content $secretFile | ForEach-Object {
+Get-Content -Encoding UTF8 $secretFile | ForEach-Object {
     $line = $_.Trim()
     if ($line -and !$line.StartsWith("#")) {
         $index = $line.IndexOf("=")
@@ -61,6 +48,15 @@ echo "SEEN_VERSION=$env:SEEN_VERSION";
 # 切换到项目目录
 cd ~\IdeaProjects\seenings\seen-backend;
 ```
+
+对话古文解读使用以下环境变量（已写入 `.env.secret.txt`，修改后需重新加载并重启 `seen-service`）：
+
+| 变量 | 说明 |
+|---|---|
+| `ARK_AI_API_KEY` | 火山方舟接口密钥（只在服务端使用） |
+| `ARK_AI_BASE_URL` | 方舟 OpenAI 兼容接口地址（`https://ark.cn-beijing.volces.com/api/v3`） |
+| `ARK_AI_MODEL` | 模型名（`deepseek-v4-1-flash-economy-261214`） |
+| `ARK_AI_NAME` | 前端展示的模型名（`火山方舟 · DeepSeek-V4.1-Flash`） |
 
 ## 二、版本管理
 
@@ -80,18 +76,28 @@ cd ~\IdeaProjects\seenings\seen-backend;
 
 ```powershell
 git add .;
-git commit -m "feat: 推送文档的命令放到github工作流上，closes #81";
+git commit -m "feat: 处理 聊天对话，文字来源解读，closes #79";
 git pull origin main --rebase;
 $tag = "v$env:SEEN_VERSION";
 git tag -a $tag -m "发布版本 $env:SEEN_VERSION";
 ```
 
-### 3. 推送分支和 Tag
+### 2. 推送分支和 Tag
 
 ```powershell
 git push origin v$env:SEEN_VERSION;
 git push origin dev_chixh;
 ```
+
+### 3. CI 自动发布（Maven Central）
+
+推送 `v*` Tag 后由 `.github/workflows/release.yml` 自动执行，核心发布命令：
+
+```powershell
+mvn clean source:jar-no-fork deploy -Dspring-boot.repackage.skip=true
+```
+
+> `source:jar-no-fork` 负责生成并挂载 `-sources.jar`（Maven Central 强制要求），必须在 `deploy` 之前、同一次 Maven 调用中执行。pom 中已不再绑定 `maven-source-plugin`，本地手动发布时同样需要带上该目标，否则发布会被 Central 拒绝。
 
 ## 四、站点文档发布
 
@@ -108,6 +114,8 @@ git push origin dev_chixh;
 ./mvnw scm-publish:publish-scm;
 ```
 
+> 单元测试报告：执行 `./mvnw test` 后，各模块会在 `target/site/surefire.html` 生成 Surefire HTML 测试报告（`maven-surefire-report-plugin` 的 `report-only` 已绑定到 `test` 阶段）。
+
 发布完成后可清理构建产物：
 
 ```powershell
@@ -119,3 +127,37 @@ Remove-Item -Recurse -Force target;
 GPG 工具下载地址：[gpg4win](https://www.gpg4win.org/)
 
 CI 流水线涉及的 GPG 密钥导入、公钥推送至密钥服务器，以及 Maven Central 签名校验，请参见项目 CI 配置中的相关注释。
+
+## 六、GraalVM 原生镜像构建
+
+### 1. Cloud Native Buildpacks 容器镜像
+
+前置：本地安装 Docker。
+
+```shell
+./mvnw spring-boot:build-image -Pnative
+```
+
+运行容器：
+
+```shell
+docker run --rm demo-home:0.0.1-SNAPSHOT
+```
+
+### 2. Native Build Tools 独立可执行文件
+
+前置：本地安装 GraalVM 22.3+，并将 `JAVA_HOME` 指向 GraalVM JDK（配置方式同一、环境准备）。
+
+```powershell
+# 编译原生程序
+./mvnw native:compile -Pnative
+
+# 运行程序
+target/seen-backend
+```
+
+### 3. Native 镜像单元测试
+
+```powershell
+./mvnw test -PnativeTest
+```

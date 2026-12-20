@@ -6,14 +6,14 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
     <groupId>io.github.seenings</groupId>
     <artifactId>seen-backend</artifactId>
     <name>seen-backend</name>
     <packaging>pom</packaging>
-    <version>0.1.108</version>
+    <version>0.1.109</version>
     <properties>
         <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
         <hutool-all.version>5.8.48</hutool-all.version>
@@ -27,16 +27,14 @@
         <maven-jdeps-plugin.version>3.2.0</maven-jdeps-plugin.version>
         <maven-jxr-plugin.version>3.6.0</maven-jxr-plugin.version>
         <maven-scm-publish-plugin.version>3.3.0</maven-scm-publish-plugin.version>
-        <maven-site-plugin.version>3.22.0</maven-site-plugin.version>
-        <maven-surefire-report-plugin.version>3.6.1</maven-surefire-report-plugin.version>
+        <maven-surefire-report-plugin.version>3.7.0</maven-surefire-report-plugin.version>
         <minio.version>9.0.4</minio.version>
         <poi.version>6.0.0</poi.version>
         <seen.version>${project.version}</seen.version>
-        <spring-ai.version>2.1.0</spring-ai.version>
-        <spring-cloud.version>2026.0.0</spring-cloud.version>
-        <springdoc-openapi.version>3.2.1</springdoc-openapi.version>
+        <spring-cloud.version>2026.0.1</spring-cloud.version>
+        <springdoc-openapi.version>3.3.0</springdoc-openapi.version>
         <therapi-runtime-javadoc.version>0.16.0</therapi-runtime-javadoc.version>
-        <zxing.version>3.5.4</zxing.version>
+        <zxing.version>3.6.0</zxing.version>
     </properties>
     <dependencyManagement>
         <dependencies>
@@ -122,14 +120,6 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-            <!--spring ai-->
-            <dependency>
-                <groupId>org.springframework.ai</groupId>
-                <artifactId>spring-ai-bom</artifactId>
-                <version>${spring-ai.version}</version>
-                <scope>import</scope>
-                <type>pom</type>
-            </dependency>
             <!--springdoc api-->
             <dependency>
                 <groupId>org.springdoc</groupId>
@@ -141,24 +131,16 @@
         </dependencies>
     </dependencyManagement>
     <build>
+        <!--
+            插件版本约定：
+            1. maven-surefire-plugin / maven-deploy-plugin / maven-install-plugin 的版本由父 POM
+               （spring-boot-dependencies）的 pluginManagement 统一管理，此处不再重复声明；
+        -->
         <plugins>
-            <plugin>
-                <groupId>org.codehaus.mojo</groupId>
-                <artifactId>versions-maven-plugin</artifactId>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-surefire-plugin</artifactId>
-            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-checkstyle-plugin</artifactId>
                 <version>${maven-checkstyle-plugin.version}</version>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-deploy-plugin</artifactId>
-                <version>${maven-deploy-plugin.version}</version>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -173,11 +155,6 @@
                         </goals>
                     </execution>
                 </executions>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-install-plugin</artifactId>
-                <version>${maven-install-plugin.version}</version>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -217,28 +194,31 @@
                 <artifactId>maven-project-info-reports-plugin</artifactId>
                 <version>${maven-project-info-reports-plugin.version}</version>
             </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-site-plugin</artifactId>
-                <version>${maven-site-plugin.version}</version>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-source-plugin</artifactId>
-                <version>${maven-source-plugin.version}</version>
-                <executions>
-                    <execution>
-                        <id>attach-sources</id>
-                        <goals>
-                            <goal>jar-no-fork</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
+            <!-- 源码包（-sources.jar）：不再绑定到构建生命周期，改由发布命令显式执行 source:jar-no-fork，见 HELP.md -->
+            <!-- Surefire Report 报告插件：单元测试执行完成后自动生成 HTML 测试报告 -->
+            <!-- 执行 mvn test 后可在各模块 target/site/surefire-report.html 查看 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-report-plugin</artifactId>
                 <version>${maven-surefire-report-plugin.version}</version>
+                <configuration>
+                    <!-- 报告输出到 target/site 目录 -->
+                    <outputDirectory>${project.build.directory}/site</outputDirectory>
+                    <!-- 不生成源码交叉引用，减小报告体积 -->
+                    <linkXRef>false</linkXRef>
+                </configuration>
+                <executions>
+                    <execution>
+                        <!-- 执行标识 -->
+                        <id>generate-surefire-report</id>
+                        <!-- 绑定到 test 阶段：确保单元测试跑完后基于 XML 结果生成报告 -->
+                        <phase>test</phase>
+                        <goals>
+                            <!-- report-only：只读取已有 surefire XML 生成报告，不重复执行测试 -->
+                            <goal>report-only</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.sonatype.central</groupId>
@@ -289,6 +269,18 @@
                         </reports>
                     </reportSet>
                 </reportSets>
+            </plugin>
+            <!-- Surefire 测试报告：供 mvn site 生成聚合测试报告 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-report-plugin</artifactId>
+                <version>${maven-surefire-report-plugin.version}</version>
+                <configuration>
+                    <!-- 报告包含执行成功的用例 -->
+                    <showSuccess>true</showSuccess>
+                    <!-- 不生成源码交叉引用 -->
+                    <linkXRef>false</linkXRef>
+                </configuration>
             </plugin>
         </plugins>
     </reporting>

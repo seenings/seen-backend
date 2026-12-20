@@ -6,7 +6,7 @@
     <parent>
         <groupId>io.github.seenings</groupId>
         <artifactId>seen-backend</artifactId>
-        <version>0.1.108</version>
+        <version>0.1.109</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
     <artifactId>seen-service</artifactId>
@@ -39,6 +39,17 @@
             <optional>true</optional>
         </dependency>
         <!-- jdk 11+ 引入可选模块 -->
+        <!--Flyway 数据库版本迁移：脚本位于 src/main/resources/db/migration-->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+        <!--Flyway MySQL 支持模块（MySQL 8 驱动适配）-->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
         <!--jOOQ：持久层框架（无 codegen，Meta + DSLContext 模式）-->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -49,6 +60,12 @@
             <groupId>org.testng</groupId>
             <artifactId>testng</artifactId>
             <version>7.11.0</version>
+            <scope>test</scope>
+        </dependency>
+        <!--JUnit5 单元测试（部分历史测试仍使用 JUnit5）-->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
         <!--对齐 JUnit Platform 版本：surefire 自带 launcher 与本项目 JUnit 6.x 不同代，缺失会导致 discovery 失败-->
@@ -75,11 +92,7 @@
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-circuitbreaker-resilience4j</artifactId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
         <!--springdoc api-->
         <dependency>
@@ -105,10 +118,6 @@
         <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-zookeeper-discovery</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.github.ben-manes.caffeine</groupId>
-            <artifactId>caffeine</artifactId>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>

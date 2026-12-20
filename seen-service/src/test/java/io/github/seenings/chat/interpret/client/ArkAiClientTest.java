@@ -1,0 +1,261 @@
+package io.github.seenings.chat.interpret.client;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.springframework.web.client.RestClient;
+import org.testng.Assert;
+import org.testng.annotations.AfterClass;
+import org.testng.annotations.BeforeClass;
+import org.testng.annotations.BeforeMethod;
+import org.testng.annotations.Test;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
+
+import io.github.seenings.chat.interpret.config.ArkAiProperties;
+
+/**
+ * 火山方舟客户端单元测试：使用本地 HTTP 服务模拟方舟接口，验证请求组装与响应解析。
+ *
+ * @author 池老师
+ */
+public class ArkAiClientTest {
+
+    /**
+     * 本地模拟服务。
+     */
+    private HttpServer server;
+
+    /**
+     * 模拟服务端口。
+     */
+    private int port;
+
+    /**
+     * JSON 工具。
+     */
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    /**
+     * 捕获到的 Authorization 请求头。
+     */
+    private final AtomicReference<String> capturedAuth = new AtomicReference<>();
+
+    /**
+     * 捕获到的请求体。
+     */
+    private final AtomicReference<String> capturedBody = new AtomicReference<>();
+
+    /**
+     * 捕获到的请求路径。
+     */
+    private final AtomicReference<String> capturedPath = new AtomicReference<>();
+
+    /**
+     * 模拟服务返回的 HTTP 状态码。
+     */
+    private volatile int responseStatus;
+
+    /**
+     * 模拟服务返回的响应体。
+     */
+    private volatile String responseBody;
+
+    /**
+     * 按顺序消费的脚本化响应：每个元素为 [HTTP 状态码, 响应体]，用于模拟多次请求不同响应。
+     */
+    private final Queue<Object[]> scriptedResponses = new ConcurrentLinkedQueue<>();
+
+    /**
+     * 模拟服务收到的请求次数。
+     */
+    private final AtomicInteger requestCount = new AtomicInteger();
+
+    /**
+     * 启动模拟方舟接口。
+     *
+     * @throws IOException 启动失败
+     */
+    @BeforeClass
+    public void startServer() throws IOException {
+        // 绑定随机端口，避免与其他测试冲突
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        // 模拟 /api/v3/chat/completions 对话补全接口
+        server.createContext("/api/v3/chat/completions", exchange -> {
+            // 记录请求次数，便于验证重试行为
+            requestCount.incrementAndGet();
+            // 记录请求头、路径与请求体，供断言使用
+            capturedAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            capturedPath.set(exchange.getRequestURI().getPath());
+            capturedBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            // 优先使用脚本化响应，没有则使用默认响应
+            Object[] scripted = scriptedResponses.poll();
+            int status = scripted == null ? responseStatus : (Integer) scripted[0];
+            String body = scripted == null ? responseBody : (String) scripted[1];
+            // 写出模拟响应
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, bytes.length);
+            try (OutputStream outputStream = exchange.getResponseBody()) {
+                outputStream.write(bytes);
+            }
+        });
+        // 启动服务
+        server.start();
+        // 记录随机端口
+        port = server.getAddress().getPort();
+    }
+
+    /**
+     * 停止模拟服务。
+     */
+    @AfterClass(alwaysRun = true)
+    public void stopServer() {
+        // 关闭服务释放端口
+        if (server != null) {
+            server.stop(0);
+        }
+    }
+
+    /**
+     * 每个用例前重置模拟状态。
+     */
+    @BeforeMethod
+    public void resetState() {
+        // 默认返回成功响应
+        responseStatus = 200;
+        responseBody = "{\"choices\":[{\"message\":{\"content\":\" 解读结果 \"}}]}";
+        // 清空捕获记录与脚本化响应
+        capturedAuth.set(null);
+        capturedPath.set(null);
+        capturedBody.set(null);
+        scriptedResponses.clear();
+        requestCount.set(0);
+    }
+
+    /**
+     * 构造测试用配置：地址带末尾斜杠，验证会被正确裁剪。
+     *
+     * @param apiKey 密钥
+     * @return 配置对象
+     */
+    private ArkAiProperties newProperties(String apiKey) {
+        // 准备测试配置
+        ArkAiProperties properties = new ArkAiProperties();
+        properties.setApiKey(apiKey);
+        properties.setBaseUrl("http://127.0.0.1:" + port + "/api/v3/");
+        properties.setModel("test-model");
+        properties.setName("测试模型");
+        return properties;
+    }
+
+    @Test
+    public void chatShouldSendRequestAndReturnContent() {
+        // 使用真实 RestClient 请求本地模拟服务
+        ArkAiClient client = new ArkAiClient(RestClient.builder().build(), newProperties("test-key"), objectMapper);
+        // 发起对话
+        String content = client.chat("系统提示词", "用户提示词");
+        // 返回值应去掉首尾空白
+        Assert.assertEquals(content, "解读结果");
+        // 校验鉴权头
+        Assert.assertEquals(capturedAuth.get(), "Bearer test-key");
+        // 校验路径（末尾斜杠被裁剪，没有产生双斜杠）
+        Assert.assertEquals(capturedPath.get(), "/api/v3/chat/completions");
+        // 校验请求体字段
+        JsonNode body = readBody();
+        Assert.assertEquals(body.path("model").asText(), "test-model");
+        Assert.assertFalse(body.path("stream").asBoolean(true));
+        Assert.assertEquals(body.path("messages").size(), 2);
+        Assert.assertEquals(body.path("messages").path(0).path("role").asText(), "system");
+        Assert.assertEquals(body.path("messages").path(0).path("content").asText(), "系统提示词");
+        Assert.assertEquals(body.path("messages").path(1).path("role").asText(), "user");
+        Assert.assertEquals(body.path("messages").path(1).path("content").asText(), "用户提示词");
+        // 默认关闭深度思考并限制输出长度，避免解读耗时过长
+        Assert.assertEquals(body.path("thinking").path("type").asText(), "disabled");
+        Assert.assertEquals(body.path("max_tokens").asInt(), 2000);
+    }
+
+    @Test
+    public void chatShouldRetryWithoutThinkingWhenRejected() {
+        // 第一次模拟模型不支持 thinking 参数，第二次返回成功
+        scriptedResponses.add(new Object[]{400, "{\"error\":{\"message\":\"unknown field: thinking\"}}"});
+        scriptedResponses.add(new Object[]{200, "{\"choices\":[{\"message\":{\"content\":\"重试成功\"}}]}"});
+        // 发起请求
+        ArkAiClient client = new ArkAiClient(RestClient.builder().build(), newProperties("test-key"), objectMapper);
+        String content = client.chat("系统", "用户");
+        // 应自动去掉 thinking 参数重试并成功
+        Assert.assertEquals(content, "重试成功");
+        Assert.assertEquals(requestCount.get(), 2);
+        // 第二次请求体不再包含 thinking 字段
+        Assert.assertFalse(readBody().has("thinking"));
+    }
+
+    @Test
+    public void chatShouldThrowWhenApiKeyMissing() {
+        // 密钥为空时不应发起任何外部请求
+        ArkAiClient client = new ArkAiClient(RestClient.builder().build(), newProperties(""), objectMapper);
+        // 断言抛出明确异常
+        IllegalStateException exception = Assert.expectThrows(IllegalStateException.class,
+                () -> client.chat("系统", "用户"));
+        Assert.assertTrue(exception.getMessage().contains("ARK_AI_API_KEY"));
+        // 模拟服务未收到任何请求
+        Assert.assertNull(capturedPath.get());
+    }
+
+    @Test
+    public void chatShouldWrapHttpError() {
+        // 模拟方舟返回 401
+        responseStatus = 401;
+        responseBody = "{\"error\":{\"message\":\"invalid api key\"}}";
+        // 发起请求
+        ArkAiClient client = new ArkAiClient(RestClient.builder().build(), newProperties("test-key"), objectMapper);
+        IllegalStateException exception = Assert.expectThrows(IllegalStateException.class,
+                () -> client.chat("系统", "用户"));
+        // 错误信息包含状态码且不泄露密钥
+        Assert.assertTrue(exception.getMessage().contains("HTTP 401"));
+        Assert.assertFalse(exception.getMessage().contains("test-key"));
+    }
+
+    @Test
+    public void chatShouldThrowWhenContentEmpty() {
+        // 模拟响应没有 content 字段
+        responseBody = "{\"choices\":[{\"message\":{}}]}";
+        ArkAiClient client = new ArkAiClient(RestClient.builder().build(), newProperties("test-key"), objectMapper);
+        IllegalStateException exception = Assert.expectThrows(IllegalStateException.class,
+                () -> client.chat("系统", "用户"));
+        Assert.assertTrue(exception.getMessage().contains("返回内容为空"));
+    }
+
+    @Test
+    public void chatShouldThrowWhenResponseInvalidJson() {
+        // 模拟响应不是合法 JSON
+        responseBody = "not-json";
+        ArkAiClient client = new ArkAiClient(RestClient.builder().build(), newProperties("test-key"), objectMapper);
+        IllegalStateException exception = Assert.expectThrows(IllegalStateException.class,
+                () -> client.chat("系统", "用户"));
+        Assert.assertTrue(exception.getMessage().contains("解析失败"));
+    }
+
+    /**
+     * 读取捕获的请求体并解析成 JSON。
+     *
+     * @return 请求体 JSON 树
+     */
+    private JsonNode readBody() {
+        try {
+            // 解析请求体
+            return objectMapper.readTree(capturedBody.get());
+        } catch (Exception e) {
+            // 解析失败直接让用例失败
+            throw new AssertionError("请求体不是合法 JSON：" + capturedBody.get(), e);
+        }
+    }
+}

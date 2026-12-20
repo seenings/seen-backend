@@ -44,7 +44,9 @@ jobs:
           # Name of the build platform to cache dependencies. It can be "maven", "gradle" or "sbt".
           cache: maven
       - name: Publish to Apache Maven Central
-        run: mvn clean deploy -Dspring-boot.repackage.skip=true
+        # source:jar-no-fork 负责生成并挂载 -sources.jar（Maven Central 强制要求），
+        # 必须在 deploy 之前、同一次 Maven 调用中执行；pom 中已不再绑定 maven-source-plugin
+        run: mvn clean source:jar-no-fork deploy -Dspring-boot.repackage.skip=true
         env:
           SERVER_USERNAME: ${{ secrets.NEXUS_USERNAME }}
           SERVER_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}

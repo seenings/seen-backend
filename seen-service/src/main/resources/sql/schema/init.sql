@@ -642,4 +642,3 @@ create table  if not exists seen.student_info
         unique (user_id)
 )
     comment '学生信息表';
-
