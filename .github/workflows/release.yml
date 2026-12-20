@@ -27,37 +27,43 @@ jobs:
         run: |
           # 先校验 Secret 是否为空，给出明确报错，避免 gpg 只提示 no valid OpenPGP data
           if [ -z "${GPG_PRIVATE_KEY//[[:space:]]/}" ]; then
-            echo "::error::仓库 Secret 未配置或为空：GPG_PRIVATE_KEY（需要 ASCII armor 的 OpenPGP 私钥，包含 BEGIN/END PGP PRIVATE KEY BLOCK）"
+            echo "::error::仓库 Secret 未配置或为空：GPG_PRIVATE_KEY（需要 OpenPGP 私钥，推荐 gpg --armor --export-secret-keys 导出的 ASCII 格式）"
             exit 1
           fi
-          # 私钥文件放到临时目录，权限收紧
+          # 临时目录存放私钥候选内容，权限收紧，结束统一清理
           mkdir -p "$RUNNER_TEMP/gpg"
           chmod 700 "$RUNNER_TEMP/gpg"
-          KEY_FILE="$RUNNER_TEMP/gpg/private-key.asc"
-          # 原样写入 Secret 内容
+          KEY_FILE="$RUNNER_TEMP/gpg/private-key"
+          # 写入 Secret 原始内容（不直接打印内容，避免泄露）
           printf '%s' "$GPG_PRIVATE_KEY" > "$KEY_FILE"
-          # 兼容单行带字面量 \n 的写法：还原为真实换行后再继续
-          if ! grep -q "BEGIN PGP PRIVATE KEY BLOCK" "$KEY_FILE" && grep -q '\\n' "$KEY_FILE"; then
-            printf '%b' "$(cat "$KEY_FILE")" > "$KEY_FILE.tmp"
-            mv "$KEY_FILE.tmp" "$KEY_FILE"
+          IMPORTED=0
+          # 候选1：原文直接导入（gpg 可自动识别 ASCII armor 或二进制 OpenPGP 私钥）
+          if gpg --batch --import "$KEY_FILE"; then
+            IMPORTED=1
           fi
-          # 兼容 Secret 中存放 base64 编码私钥的写法：不是明文 armor 时尝试解码
-          if ! grep -q "BEGIN PGP PRIVATE KEY BLOCK" "$KEY_FILE"; then
-            if base64 --decode "$KEY_FILE" > "$KEY_FILE.decoded" 2>/dev/null; then
-              mv "$KEY_FILE.decoded" "$KEY_FILE"
-            else
-              rm -f "$KEY_FILE.decoded"
+          # 候选2：Secret 可能是 base64 编码（明文 armor 或二进制私钥均可被 gpg 识别）
+          if [ "$IMPORTED" -eq 0 ]; then
+            if base64 --decode "$KEY_FILE" > "$KEY_FILE.b64" 2>/dev/null; then
+              if gpg --batch --import "$KEY_FILE.b64"; then
+                IMPORTED=1
+              fi
             fi
           fi
-          # 最终校验确实是 OpenPGP 私钥，不是则明确报错
-          if ! grep -q "BEGIN PGP PRIVATE KEY BLOCK" "$KEY_FILE"; then
-            echo "::error::Secret GPG_PRIVATE_KEY 内容不是有效的 OpenPGP ASCII 私钥（缺少 BEGIN PGP PRIVATE KEY BLOCK 头，请检查导出格式是否为 gpg --armor --export-secret-keys）"
-            rm -f "$KEY_FILE" "$KEY_FILE.decoded"
+          # 候选3：Secret 可能是单行且含字面量 \n 的写法，还原真实换行后再导入
+          if [ "$IMPORTED" -eq 0 ] && grep -q '\\n' "$KEY_FILE"; then
+            printf '%b' "$(cat "$KEY_FILE")" > "$KEY_FILE.escaped"
+            if gpg --batch --import "$KEY_FILE.escaped"; then
+              IMPORTED=1
+            fi
+          fi
+          # 清理所有临时私钥文件
+          rm -f "$KEY_FILE" "$KEY_FILE.b64" "$KEY_FILE.escaped"
+          # 三种格式都无法导入则明确报错
+          if [ "$IMPORTED" -eq 0 ]; then
+            echo "::error::Secret GPG_PRIVATE_KEY 内容无法被 gpg 识别为私钥，请使用 gpg --armor --export-secret-keys <KEY_ID> 重新导出后更新 Secret"
             exit 1
           fi
-          # 导入私钥并列出密钥 ID 方便核对
-          gpg --batch --import "$KEY_FILE"
-          rm -f "$KEY_FILE" "$KEY_FILE.decoded"
+          # 列出已导入的私钥 ID 便于核对
           gpg --list-secret-keys --keyid-format LONG
       - name: Setup Java JDK
         uses: actions/setup-java@v5
