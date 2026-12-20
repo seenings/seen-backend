@@ -1,0 +1,129 @@
+# seen-backend Project Overview
+
+> **Produced by 池老师** — Backend service cluster of the "转觅" (SEEN) social app: Java 25 + Spring Boot 4.2.1, a multi-module Maven project covering the gateway, business services, domain-specific database layer, and distributed middleware.
+
+[简体中文](README.md) | English
+
+> **Document convention**: This file and [README.md](README.md) are bilingual counterparts. Section numbers, paragraphs, table rows, and links correspond one-to-one; whenever either file is changed, the other must be updated in sync. This file is the project introduction only — for environment setup, build, deployment, and release commands see [HELP.md](HELP.md).
+
+## 1 Project Overview
+
+| Attribute | Content |
+|---|---|
+| Product | Backend of the "转觅" (SEEN) social app |
+| Coordinates | `io.github.seenings:seen-backend` |
+| Current version | `0.1.108` (shared with the frontend `seen-font-end`, controlled by the `SEEN_VERSION` environment variable) |
+| Tech baseline | Java 25 + Spring Boot 4.2.1 + Spring Cloud 2026.0.1 + Spring AI 2.1.0 |
+| Project form | Multi-module Maven (shared capabilities / microservice capabilities / domain databases / business services / gateway) |
+| Companion projects | Frontend [seen-font-end](../seen-font-end/README.en.md), local middleware orchestration [local-config](../local-config/README.en.md) |
+| Author | 池老师 |
+
+## 2 Module Structure
+
+| Module | Path | Responsibility |
+|---|---|---|
+| seen-service | `seen-service/` | Business service bootstrap module, aggregating controllers and services of every domain |
+| seen-common | `seen-common/` | Shared capabilities: `seen-api` interface definitions, `seen-core` core models and utilities, `seen-extra` extension capabilities, `seen-spring-config` shared Spring configuration |
+| seen-micro | `seen-micro/` | Microservice capabilities: `seen-calc` calculation service, `seen-socket` long-lived connections (chat message push) |
+| seen-micro-database | `seen-micro-database/` | Domain-specific database access layer: `seen-article` articles, `seen-busi` business, `seen-chat` chat, `seen-coin` rose coins, `seen-file` files, `seen-middle` middleware layer, `seen-other` others, `seen-school` schools, `seen-user` users |
+| seen-gateway | `seen-gateway/` | Routing gateway: Spring Cloud Gateway (WebFlux) + ZooKeeper service discovery, single entry point and route forwarding |
+
+## 3 Business Rules
+
+1. Randomly draw the data of 10 users;
+2. Re-draw users randomly on the next day;
+3. Chat dialogue interpretation: only the latest 12 text messages are sent to the Volcengine Ark model, which cites classical Chinese quotations with chapter/passage sources to explain the meaning behind the conversation; for English conversations it cites classical English literature instead, with sources precise to act/scene, chapter, verse or paragraph; the itemised interpretation must cover the latest message, and if the model misses it the backend retries once with an explicit correction reminder;
+4. Interpretation privacy agreement consent: once the user accepts the Dialogue Interpretation Privacy Agreement, the consent is stored in the `user_agreement_consent` temporal table (`valid_from / valid_to` periods, append-only history for time-travel queries); when the agreement version changes the old period is closed and a new record is appended; the table is managed by a Flyway migration script (`seen-service/src/main/resources/db/migration/V1__create_user_agreement_consent.sql`), and future schema changes must add a higher-version script instead of editing a released one.
+
+## 4 Tech Stack and Distributed Middleware
+
+| Middleware | Purpose | Local orchestration |
+|---|---|---|
+| MinIO | Distributed file storage | Orchestrated (`local-config/docker-compose.yaml`) |
+| MySQL | Relational persistent database | Orchestrated |
+| Redis | Distributed cache | Orchestrated |
+| ZooKeeper | Distributed registry (gateway service discovery) | Orchestrated |
+| Kafka | Distributed message queue | Reserved, not yet in local orchestration |
+| Volcengine Ark model (DeepSeek-V4.1-Flash) | Dialogue interpretation with classical quotations (OpenAI-compatible `/chat/completions`) | Not orchestrated; configured via environment variables `ARK_AI_*` |
+
+## 5 Architecture and Storage Conventions
+
+### 5.1 Architecture Change Plan
+
+Unless a feature cannot be implemented before launch, the existing technical architecture will not be changed after commercial launch.
+
+### 5.2 New Ideas for Database Storage Design
+
+1. Blockchain-style storage: retain the full history at a fine granularity;
+2. Temporal data storage: support data time travel (point-in-time query).
+
+### 5.3 Image Processing Rules
+
+1. WebP images are not compressed a second time;
+2. The current image compression has many defects and needs to be reworked.
+
+### 5.4 File Storage Rules
+
+Photo ID and file ID stay in one-to-one correspondence.
+
+### 5.5 Distributed Middleware Deployment Rules
+
+When deploying middleware on an intranet, access control is enforced through custom announced domain names + ports.
+
+## 6 Native Image (GraalVM Native) Support
+
+The project supports three native build capabilities:
+
+1. Cloud Native Buildpacks lightweight container image;
+2. Native Build Tools standalone native executable;
+3. Native image unit tests (`nativeTest`).
+
+See Section 6 of [HELP.md](HELP.md) for the commands.
+
+## 7 Maven Parent POM Inheritance
+
+Maven automatically inherits parent POM configuration (license, developers, etc.). The current sub-project POMs override it with empty nodes to block inheritance. If the parent project is replaced and parent configuration should be inherited, delete the empty override nodes in the sub-project POMs.
+
+## 8 Business Issue Log
+
+| No. | Business item | Resolution |
+|---|---|---|
+| 1 | Database auto-increment ID becomes invalid | Clean the database storage medium |
+| 2 | Business transactions lack a type; one transaction is linked to multiple currencies | To be improved |
+| 3 | Whether to grant rose coins when approving a friend request | To be improved |
+| 4 | Generate a QR code link from a URL | To be improved |
+| 5 | SSE streaming long connection: disconnect on logout; validate the session when opening a chat window | To be improved |
+
+## 9 Project Basics
+
+### Package Name
+
+The original package name `io.github.seenings.demo-home` was illegal and was automatically replaced with `io.github.seenings.demo_home`.
+
+### References
+
+1. [Apache Maven official documentation](https://maven.apache.org/guides/index.html)
+2. [Spring Boot Maven Plugin documentation](https://docs.spring.io/spring-boot/3.4.1/maven-plugin)
+3. [Building OCI container images](https://docs.spring.io/spring-boot/3.4.1/maven-plugin/build-image.html)
+4. [GraalVM Native Image development guide](https://docs.spring.io/spring-boot/3.4.1/reference/packaging/native-image/introducing-graalvm-native-images.html)
+5. [Reactive web development](https://docs.spring.io/spring-boot/3.4.1/reference/web/reactive.html)
+
+### Tutorials
+
+[Building a reactive REST service](https://spring.io/guides/gs/reactive-rest-service/)
+
+### Extended Configuration References
+
+[AOT compilation plugin configuration](https://docs.spring.io/spring-boot/3.4.1/how-to/aot.html)
+
+## 10 Documentation Navigation
+
+| Document | Purpose |
+|---|---|
+| [README.md](README.md) | 项目介绍（简体中文） |
+| [README.en.md](README.en.md) | Project introduction (English, this file) |
+| [HELP.md](HELP.md) | Operations manual: environment setup, version management, Git release, site documentation publishing, GPG signing, native image build commands |
+
+---
+
+池老师出品

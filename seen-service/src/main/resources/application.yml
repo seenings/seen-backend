@@ -10,6 +10,20 @@ spring:
       mode: always
       schema-locations:
         - classpath*:sql/schema/*.sql
+  # Flyway 数据库迁移：迁移脚本统一放在 db/migration 下，已有库首次启动时以版本 0 建基线后再执行 V1
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 0
+    validate-on-migrate: true
+# 火山方舟大模型配置：密钥等取值来自环境变量 ARK_AI_*（本地见 D:\Users\CXH\data\secret\.env.secret.txt）
+seen:
+  ark-ai:
+    api-key: ${ARK_AI_API_KEY_SEENING:}
+    base-url: ${ARK_AI_BASE_URL:https://ark.cn-beijing.volces.com/api/v3}
+    model: ${ARK_AI_MODEL:deepseek-v4-1-flash-economy-261214}
+    name: ${ARK_AI_NAME:火山方舟 · DeepSeek-V4.1-Flash}
 ---
 spring:
   config:

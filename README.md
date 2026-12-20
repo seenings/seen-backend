@@ -1,56 +1,100 @@
 # seen-backend 后端项目说明
 
-## 1 后端工程架构与规划
+> **池老师出品** — 「转觅」（SEEN）社交应用的后端服务集群：Java 25 + Spring Boot 4.2.1，Maven 多模块工程，覆盖网关、业务服务、分域数据库层与分布式中间件。
 
-### 1.1 业务规则
+简体中文 | [English](README.en.md)
 
-1. 随机抽取10人数据；
-2. 次日重新随机抽取人员。
+> **文档约定**：本文件与 [README.en.md](README.en.md) 为双语对照文档，章节编号、段落、表格行与链接一一对应；修改其中一份时必须同步修改另一份。本文件只做项目介绍，环境配置、构建、部署、发布命令见 [HELP.md](HELP.md)。
 
-### 1.2 技术储备栈
+## 1 项目定位
 
-分布式基础中间件整套架构：
+| 项目属性 | 内容 |
+|---|---|
+| 所属产品 | 转觅（SEEN）社交应用后端 |
+| 工程坐标 | `io.github.seenings:seen-backend` |
+| 当前版本 | `0.1.108`（与前端 `seen-font-end` 共用版本号，统一由环境变量 `SEEN_VERSION` 控制） |
+| 技术底座 | Java 25 + Spring Boot 4.2.1 + Spring Cloud 2026.0.1 + Spring AI 2.1.0 |
+| 工程形态 | Maven 多模块（公共能力 / 微服务能力 / 分域数据库 / 业务服务 / 网关） |
+| 配套工程 | 前端 [seen-font-end](../seen-font-end/README.md)、本地中间件编排 [local-config](../local-config/README.md) |
+| 作者 | 池老师 |
 
-1. MinIO：分布式文件存储
-2. Zookeeper：分布式注册中心
-3. Kafka：分布式消息队列
-4. Redis：分布式缓存
-5. MySQL：关系型持久化数据库
+## 2 模块结构
 
-### 1.3 架构变更计划
+| 模块 | 路径 | 职责 |
+|---|---|---|
+| seen-service | `seen-service/` | 业务服务启动模块，聚合各领域 Controller / Service |
+| seen-common | `seen-common/` | 公共能力：`seen-api` 接口定义、`seen-core` 核心模型与工具、`seen-extra` 扩展能力、`seen-spring-config` Spring 公共配置 |
+| seen-micro | `seen-micro/` | 微服务能力：`seen-calc` 计算服务、`seen-socket` 长连接（聊天消息推送） |
+| seen-micro-database | `seen-micro-database/` | 分域数据库访问层：`seen-article` 文章、`seen-busi` 业务、`seen-chat` 聊天、`seen-coin` 玫瑰币、`seen-file` 文件、`seen-middle` 中间层、`seen-other` 其他、`seen-school` 学校、`seen-user` 用户 |
+| seen-gateway | `seen-gateway/` | 路由网关：Spring Cloud Gateway（WebFlux）+ ZooKeeper 服务发现，统一入口与路由转发 |
+
+## 3 业务规则
+
+1. 随机抽取 10 人数据；
+2. 次日重新随机抽取人员；
+3. 聊天对话解读：只取最近 12 条文字消息，由火山方舟大模型引用古文并标明篇段出处，解读对话背后的含义；对话为英文时改引英文古典名句，出处精确到幕/场、章、节、段；逐条解读必须覆盖最新一条消息，模型漏掉时自动附带纠正提示重试一次；
+4. 解读隐私协议同意：用户同意《对话古文解读隐私保护协议》后写入 `user_agreement_consent` 时态表（`valid_from / valid_to` 区间，仅追加不覆盖历史，支持任意时间点回溯），版本升级时关闭旧区间并新增新版本记录；该表由 Flyway 迁移脚本管理（`seen-service/src/main/resources/db/migration/V1__create_user_agreement_consent.sql`），后续表结构变更只新增更高版本脚本，不修改已发布脚本。
+
+## 4 技术栈与分布式中间件
+
+| 中间件 | 用途 | 本地编排 |
+|---|---|---|
+| MinIO | 分布式文件存储 | 已编排（`local-config/docker-compose.yaml`） |
+| MySQL | 关系型持久化数据库 | 已编排 |
+| Redis | 分布式缓存 | 已编排 |
+| ZooKeeper | 分布式注册中心（网关服务发现） | 已编排 |
+| Kafka | 分布式消息队列 | 技术储备，暂未纳入本地编排 |
+| 火山方舟大模型（DeepSeek-V4.1-Flash） | 聊天对话古文解读（OpenAI 兼容 `/chat/completions`） | 无需编排，配置来自环境变量 `ARK_AI_*` |
+
+## 5 架构与存储约定
+
+### 5.1 架构变更计划
 
 除非上线前存在功能无法实现，正式商业上线不修改现有技术架构。
 
-### 1.4 数据库存储设计新思路
+### 5.2 数据库存储设计新思路
 
-1. 区块链式存储
-    - 小粒度完整留存全量历史数据
-2. 时态数据存储方案（支持数据时间回溯）
+1. 区块链式存储：小粒度完整留存全量历史数据；
+2. 时态数据存储方案：支持数据时间回溯。
 
-### 1.5 图片处理规范
+### 5.3 图片处理规范
 
-1. WebP格式图片不做二次压缩；
+1. WebP 格式图片不做二次压缩；
 2. 当前图片压缩存在较多缺陷，需重新梳理优化方案。
 
-### 1.6 文件存储规则
+### 5.4 文件存储规则
 
-照片ID 与 文件ID 保持一一对应。
+照片 ID 与文件 ID 保持一一对应。
 
-### 1.7 分布式中间件部署规范
+### 5.5 分布式中间件部署规范
 
-内网环境部署中间件时，通过自定义宣告域名+端口进行服务访问控制。
+内网环境部署中间件时，通过自定义宣告域名 + 端口进行服务访问控制。
 
-## 2 业务问题记录表
+## 6 原生镜像（GraalVM Native）支持
 
-| 序号 | 业务项描述                                            | 解决方案           |
-|------|-------------------------------------------------------|--------------------|
-| 1    | 数据库自增ID失效                                      | 清理数据库存储介质 |
-| 2    | 业务交易缺少类型，一笔业务关联多币种交易              | 待完善             |
-| 3    | 同意好友申请是否发放玫瑰币                            | 待完善             |
-| 4    | 根据URL生成二维码链接                                 | 待完善             |
-| 5    | SSE绘画长连接：注销需断开连接；打开聊天窗口需校验会话 | 待完善             |
+本项目支持三种原生构建能力：
 
-## 3 项目基础信息
+1. Cloud Native Buildpacks 轻量容器镜像；
+2. Native Build Tools 独立原生可执行文件；
+3. 原生镜像单元测试（`nativeTest`）。
+
+具体命令见 [HELP.md](HELP.md) 第六节。
+
+## 7 Maven 父 POM 继承说明
+
+Maven 机制会自动继承父 POM 配置（license、developers 等），当前子项目 POM 做了空覆盖屏蔽继承。若更换父工程并需要继承父配置，删除子 POM 内空覆盖节点即可。
+
+## 8 业务问题记录表
+
+| 序号 | 业务项描述 | 解决方案 |
+|---|---|---|
+| 1 | 数据库自增 ID 失效 | 清理数据库存储介质 |
+| 2 | 业务交易缺少类型，一笔业务关联多币种交易 | 待完善 |
+| 3 | 同意好友申请是否发放玫瑰币 | 待完善 |
+| 4 | 根据 URL 生成二维码链接 | 待完善 |
+| 5 | SSE 绘画长连接：注销需断开连接；打开聊天窗口需校验会话 | 待完善 |
+
+## 9 项目基础信息
 
 ### 包名说明
 
@@ -62,55 +106,24 @@
 2. [Spring Boot Maven 插件文档](https://docs.spring.io/spring-boot/3.4.1/maven-plugin)
 3. [OCI 容器镜像构建](https://docs.spring.io/spring-boot/3.4.1/maven-plugin/build-image.html)
 4. [GraalVM Native 镜像开发指南](https://docs.spring.io/spring-boot/3.4.1/reference/packaging/native-image/introducing-graalvm-native-images.html)
-5. [响应式Web开发](https://docs.spring.io/spring-boot/3.4.1/reference/web/reactive.html)
+5. [响应式 Web 开发](https://docs.spring.io/spring-boot/3.4.1/reference/web/reactive.html)
 
 ### 开发示例教程
 
-[构建响应式REST服务](https://spring.io/guides/gs/reactive-rest-service/)
+[构建响应式 REST 服务](https://spring.io/guides/gs/reactive-rest-service/)
 
 ### 扩展配置参考
 
 [AOT 编译插件配置](https://docs.spring.io/spring-boot/3.4.1/how-to/aot.html)
 
-## 4 GraalVM Native 原生镜像支持
+## 10 文档导航
 
-本项目支持两种原生打包方式：轻量容器镜像 / 独立原生可执行文件，同时支持原生镜像测试。
+| 文档 | 用途 |
+|---|---|
+| [README.md](README.md) | 项目介绍（简体中文，本文件） |
+| [README.en.md](README.en.md) | Project introduction (English) |
+| [HELP.md](HELP.md) | 操作手册：环境配置、版本管理、Git 发布、站点文档发布、GPG 签名、原生镜像构建命令 |
 
-### 4.1 Cloud Native Buildpacks 容器镜像
+---
 
-前置：本地安装 Docker 打包命令：
-
-```shell
-./mvnw spring-boot:build-image -Pnative
-```
-
-运行容器：
-
-```shell
-docker run --rm demo-home:0.0.1-SNAPSHOT
-```
-
-### 4.2 Native Build Tools 独立可执行文件
-
-前置：本地安装 GraalVM 22.3+
-
-```shell
-# Mac 配置GraalVM环境变量
-export JAVA_HOME=/Users/chixuehui/Library/Java/JavaVirtualMachines/graalvm-jdk-21.0.5/Contents/Home
-# 编译原生程序
-./mvnw native:compile -Pnative
-# 运行程序
-target/seen-backend
-```
-
-### 4.3 Native 镜像单元测试
-
-```shell
-./mvnw test -PnativeTest
-```
-
-## 5 Maven 父POM继承说明
-
-Maven机制会自动继承父POM配置（license、developers等），当前子项目POM做了空覆盖屏蔽继承。 若更换父工程并需要继承父配置，删除子POM内空覆盖节点即可。
-
-```
+池老师出品
