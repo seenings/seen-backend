@@ -36,16 +36,25 @@ jobs:
           KEY_FILE="$RUNNER_TEMP/gpg/private-key"
           # 写入 Secret 原始内容（不直接打印内容，避免泄露）
           printf '%s' "$GPG_PRIVATE_KEY" > "$KEY_FILE"
-          # 输出脱敏后的格式特征，便于定位 Secret 格式问题且不泄露私钥内容
-          SECRET_SHAPE=$(printf '%s' "$GPG_PRIVATE_KEY" | head -c 40 | sed 's/[A-Za-z0-9+\/=_-]/x/g')
-          echo "secret-length=${#GPG_PRIVATE_KEY}, line-count=$(printf '%s' "$GPG_PRIVATE_KEY" | wc -l), prefix-shape=[$SECRET_SHAPE]"
-          echo "line-lengths=$(printf '%s\n' "$GPG_PRIVATE_KEY" | awk '{printf "%d,", length($0)}')"
-          echo "bad-base64-chars=$(printf '%s' "$GPG_PRIVATE_KEY" | tr -d 'A-Za-z0-9+/=\n\r' | wc -c)"
+          # 输出脱敏后的长度特征，便于定位 Secret 格式问题且不泄露私钥内容
+          echo "secret-length=${#GPG_PRIVATE_KEY}, line-count=$(printf '%s' "$GPG_PRIVATE_KEY" | wc -l)"
           IMPORTED=0
           # 候选0：若内容中包含 PGP armor 块，先截取 BEGIN~END 并去掉 CR/首尾引号等干扰字符后导入
           if grep -q -- "-----BEGIN PGP" "$KEY_FILE"; then
             sed -n '/-----BEGIN PGP/,/-----END PGP/p' "$KEY_FILE" | tr -d '\r' | sed -e 's/^[[:space:]"'"'"']*//' -e 's/[[:space:]"'"'"']*$//' > "$KEY_FILE.armor"
             if gpg --batch --import "$KEY_FILE.armor"; then
+              IMPORTED=1
+            fi
+          fi
+          # 候选0b：只有 armor 正文与校验行、缺少 BEGIN/END 头尾（复制时丢了 ----- 行），自动补齐装甲头尾后导入
+          if [ "$IMPORTED" -eq 0 ] && ! grep -q -- "-----BEGIN PGP" "$KEY_FILE" \
+            && ! printf '%s' "$GPG_PRIVATE_KEY" | tr -d 'A-Za-z0-9+/=\n\r' | grep -q .; then
+            {
+              printf '%s\n\n' "-----BEGIN PGP PRIVATE KEY BLOCK-----"
+              printf '%s\n' "$GPG_PRIVATE_KEY" | tr -d '\r'
+              printf '\n%s\n' "-----END PGP PRIVATE KEY BLOCK-----"
+            } > "$KEY_FILE.wrapped"
+            if gpg --batch --import "$KEY_FILE.wrapped"; then
               IMPORTED=1
             fi
           fi
@@ -56,12 +65,9 @@ jobs:
           # 候选2：Secret 可能是 base64 编码（明文 armor 或二进制私钥均可被 gpg 识别）
           if [ "$IMPORTED" -eq 0 ]; then
             if base64 --decode "$KEY_FILE" > "$KEY_FILE.b64" 2>/dev/null; then
-              echo "base64-decode=ok, decoded-bytes=$(wc -c < "$KEY_FILE.b64"), decoded-head bytes=$(head -c 2 "$KEY_FILE.b64" | od -An -tx1 | tr -d ' \n')"
               if gpg --batch --import "$KEY_FILE.b64"; then
                 IMPORTED=1
               fi
-            else
-              echo "base64-decode=failed"
             fi
           fi
           # 候选3：Secret 可能是单行且含字面量 \n 的写法，还原真实换行后再导入
@@ -72,7 +78,7 @@ jobs:
             fi
           fi
           # 清理所有临时私钥文件
-          rm -f "$KEY_FILE" "$KEY_FILE.armor" "$KEY_FILE.b64" "$KEY_FILE.escaped"
+          rm -f "$KEY_FILE" "$KEY_FILE.armor" "$KEY_FILE.wrapped" "$KEY_FILE.b64" "$KEY_FILE.escaped"
           # 三种格式都无法导入则明确报错
           if [ "$IMPORTED" -eq 0 ]; then
             echo "::error::Secret GPG_PRIVATE_KEY 内容无法被 gpg 识别为私钥，请使用 gpg --armor --export-secret-keys <KEY_ID> 重新导出后更新 Secret"
