@@ -98,6 +98,8 @@ mvn clean source:jar-no-fork deploy -Dspring-boot.repackage.skip=true
 ```
 
 > `source:jar-no-fork` 负责生成并挂载 `-sources.jar`（Maven Central 强制要求），必须在 `deploy` 之前、同一次 Maven 调用中执行。pom 中已不再绑定 `maven-source-plugin`，本地手动发布时同样需要带上该目标，否则发布会被 Central 拒绝。
+>
+> 工作流所需的仓库 Secrets：`GPG_PRIVATE_KEY`（`gpg --armor --export-secret-keys <KEY_ID>` 导出的 ASCII 私钥，支持明文 armor 或 base64）、`GPG_PASSPHRASE`（私钥口令，无口令可留空）、`NEXUS_USERNAME`、`NEXUS_PASSWORD`。若 `GPG_PRIVATE_KEY` 为空会直接报错提示，避免出现 `gpg: no valid OpenPGP data found`。
 
 ## 四、站点文档发布
 
