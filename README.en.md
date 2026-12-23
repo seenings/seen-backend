@@ -65,7 +65,7 @@ Unless a feature cannot be implemented before launch, the existing technical arc
 ### 5.4 File Storage Rules
 
 1. Photo ID and file ID stay in one-to-one correspondence;
-2. Photo upload supports chunked upload: `/seen/rest-v1/photo/photo/upload` remains for whole-file direct upload (compatible with small files and older clients), while the frontend uploads files larger than 2MB through `/seen/rest-v1/photo/photo/chunk/init` → `chunk/upload` → `chunk/merge`; chunks are temporarily stored in `.photo-chunk/` next to the photo directory, merged with a size check before uploading to MinIO and writing the photo record, then cleaned up on success, and unfinished sessions older than 24 hours are removed on the next initialisation.
+2. Photo upload supports chunked upload: `spring.servlet.multipart` is no longer configured explicitly, so the Spring Boot defaults apply (1MB per file); `/seen/rest-v1/photo/photo/upload` remains for whole-file direct upload (only for small files up to 1MB and older clients), while the frontend uploads files larger than 1MB through `/seen/rest-v1/photo/photo/chunk/init` → `chunk/upload` → `chunk/merge`; the chunk size is clamped to 256KB~1MB (512KB by default, so every single chunk request stays within the default multipart limit); chunks are temporarily stored in `.photo-chunk/` next to the photo directory, merged with a size check before uploading to MinIO and writing the photo record, then cleaned up on success, and unfinished sessions older than 24 hours are removed on the next initialisation; whole-file requests exceeding the default limit are answered with "文件过大，请使用分片上传" by the global exception handler.
 
 ### 5.5 Distributed Middleware Deployment Rules
 

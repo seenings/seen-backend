@@ -65,7 +65,7 @@
 ### 5.4 文件存储规则
 
 1. 照片 ID 与文件 ID 保持一一对应；
-2. 照片上传支持分片上传：`/seen/rest-v1/photo/photo/upload` 保留整文件直传（兼容小文件与旧版客户端），前端对超过 2MB 的文件调用 `/seen/rest-v1/photo/photo/chunk/init` → `chunk/upload` → `chunk/merge` 三步完成上传；分片暂存于照片目录同级 `.photo-chunk/`，合并校验大小一致后上传 MinIO 并写入照片记录，成功后清理分片，超过 24 小时未完成的会话在下次初始化时自动清理。
+2. 照片上传支持分片上传：不显式配置 `spring.servlet.multipart`，沿用 Spring Boot 默认上限（单文件 1MB）；`/seen/rest-v1/photo/photo/upload` 保留整文件直传（仅用于不超过 1MB 的小文件与旧版客户端），前端对超过 1MB 的文件调用 `/seen/rest-v1/photo/photo/chunk/init` → `chunk/upload` → `chunk/merge` 三步完成上传，分片大小收敛在 256KB~1MB（默认 512KB，单个分片请求始终不超过默认 multipart 上限）；分片暂存于照片目录同级 `.photo-chunk/`，合并校验大小一致后上传 MinIO 并写入照片记录，成功后清理分片，超过 24 小时未完成的会话在下次初始化时自动清理；超过默认上限的整文件请求由全局异常处理返回「文件过大，请使用分片上传」。
 
 ### 5.5 分布式中间件部署规范
 
