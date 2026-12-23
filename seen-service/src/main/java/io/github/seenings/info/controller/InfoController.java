@@ -20,10 +20,13 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * <p>
@@ -56,6 +59,15 @@ public class InfoController {
 
     @Resource
     private UserInfoService userInfoService;
+
+    /**
+     * 合法的介绍类型索引集合，来源于 IntroduceTypeEnum 定义。
+     */
+    private static final Set<Integer> VALID_INTRODUCE_TYPE_INDEXES = Arrays.stream(IntroduceTypeEnum.values())
+            // 提取每个枚举的索引值
+            .map(IntroduceTypeEnum::getIndex)
+            // 收集为不可变集合，便于 contains 快速校验
+            .collect(Collectors.toUnmodifiableSet());
 
     /**
      * 校验用户ID集合：非法ID返回业务错误，空集合返回空结果，合法时返回 null 继续查询。
@@ -134,6 +146,24 @@ public class InfoController {
 
     @PostMapping("introduce-type-index-to-person-introduce")
     public R<Map<Integer, PersonIntroduce>> introduceTypeIndexToPersonIntroduce(@RequestBody Set<Integer> introduceTypeIndexs, @SessionAttribute Long userId) {
+        // 请求体缺失时返回业务错误，避免空指针
+        if (introduceTypeIndexs == null) {
+            return ResUtils.error("介绍类型不能为空");
+        }
+        // 集合中包含 null 元素（前端 NaN 序列化结果）时返回业务错误，避免下游 500
+        if (introduceTypeIndexs.stream().anyMatch(Objects::isNull)) {
+            return ResUtils.error("介绍类型不能为空");
+        }
+        // 集合中包含未定义的介绍类型索引时返回业务错误
+        boolean hasUnknownIndex = introduceTypeIndexs.stream()
+                .anyMatch(index -> !VALID_INTRODUCE_TYPE_INDEXES.contains(index));
+        if (hasUnknownIndex) {
+            return ResUtils.error("介绍类型不合法");
+        }
+        // 空集合直接返回空结果，不访问下游服务
+        if (introduceTypeIndexs.isEmpty()) {
+            return ResUtils.ok(Collections.emptyMap());
+        }
         Map<Integer, PersonIntroduce> result = infoService.introduceTypeIndexToPersonIntroduce(introduceTypeIndexs, userId);
         return ResUtils.ok(result);
     }
