@@ -83,26 +83,27 @@ public class FileContentController {
      */
     @GetMapping("photo-id-to-resources-by-compress")
     public ResponseEntity<AbstractResource> photoIdToResourcesByCompress(@RequestParam Integer photoId) {
-        StorageTypeAndPath storageTypeAndPath = httpPhotoService.photoIdToStorageTypeAndPath(Set.of(photoId)).get(photoId);
-        String photoPath = storageTypeAndPath.path();
-        if (photoPath == null) {
-            log.warn("找不到照片，照片ID：{}", photoId);
-            return ResponseEntity.noContent().build();
-        }
+        // 通过统一资源服务读取照片流，照片记录或文件缺失时返回 null
         InputStream inputStream = photoResourceService.photoIdToInputStream(photoId);
+        if (inputStream == null) {
+            log.warn("找不到照片，照片ID：{}", photoId);
+            return ResponseEntity.notFound().build();
+        }
         ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-        try {
+        try (inputStream) {
+            // 尝试压缩图片
             boolean compress = imageCompressService.compress(inputStream, byteArrayOutputStream);
             if (!compress) {
-                log.warn("压缩失败，路径：{}", storageTypeAndPath);
-                inputStream = photoResourceService.photoIdToInputStream(photoId);
-                if (inputStream == null) {
+                log.warn("压缩失败，照片ID：{}", photoId);
+                // 重新获取原始流，避免复用已被压缩器读取过的流
+                InputStream fallbackStream = photoResourceService.photoIdToInputStream(photoId);
+                if (fallbackStream == null) {
                     return ResponseEntity.notFound().build();
                 }
-                return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofDays(1L))).body(new InputStreamResource(inputStream));
+                return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofDays(1L))).body(new InputStreamResource(fallbackStream));
             }
         } catch (IOException e) {
-            log.error("", e);
+            log.error("压缩照片失败，照片ID：{}", photoId, e);
             return ResponseEntity.noContent().build();
         }
         return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofDays(1L)))
