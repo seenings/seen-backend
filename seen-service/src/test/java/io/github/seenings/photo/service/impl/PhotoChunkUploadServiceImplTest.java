@@ -98,7 +98,7 @@ public class PhotoChunkUploadServiceImplTest {
     }
 
     /**
-     * 初始化分片上传：5MB 文件按默认 2MB 分片应分成 3 片。
+     * 初始化分片上传：5MB 文件按默认 512KB 分片应分成 10 片。
      */
     @Test
     public void shouldInitChunkUploadWithDefaultChunkSize() {
@@ -107,9 +107,9 @@ public class PhotoChunkUploadServiceImplTest {
         // 上传标识应为 32 位十六进制
         Assert.assertNotNull(result.uploadId());
         Assert.assertEquals(result.uploadId().length(), 32);
-        // 分片大小与分片数应符合预期
+        // 分片大小与分片数应符合预期：5MB / 512KB = 10 片
         Assert.assertEquals(result.chunkSize(), (int) PhotoChunkUploadConstant.DEFAULT_CHUNK_SIZE);
-        Assert.assertEquals(result.chunkCount(), 3);
+        Assert.assertEquals(result.chunkCount(), 10);
         // 新会话没有已上传分片
         Assert.assertTrue(result.uploadedChunkIndexes().isEmpty());
     }
@@ -159,10 +159,10 @@ public class PhotoChunkUploadServiceImplTest {
         for (int i = 0; i < data.length; i++) {
             data[i] = (byte) (i % 251);
         }
-        // 按 1MB 分片初始化
-        ChunkUploadInitResult init = service.init(1L, new ChunkUploadInitParam("我的照片.jpg", (long) data.length, 1024 * 1024));
-        Assert.assertEquals(init.chunkSize(), 1024 * 1024);
-        Assert.assertEquals(init.chunkCount(), 4);
+        // 按 512KB 分片初始化，3MB+123 字节应分成 7 片
+        ChunkUploadInitResult init = service.init(1L, new ChunkUploadInitParam("我的照片.jpg", (long) data.length, 512 * 1024));
+        Assert.assertEquals(init.chunkSize(), 512 * 1024);
+        Assert.assertEquals(init.chunkCount(), 7);
         // 逐个上传分片
         for (int index = 0; index < init.chunkCount(); index++) {
             int start = index * init.chunkSize();
@@ -193,12 +193,12 @@ public class PhotoChunkUploadServiceImplTest {
      */
     @Test
     public void shouldRejectMergeWhenChunkMissing() {
-        // 3MB 文件按 2MB 分片分成 2 片，只上传第 0 片
+        // 3MB 文件按默认 512KB 分片分成 6 片，只上传第 0 片
         ChunkUploadInitResult init = service.init(1L, new ChunkUploadInitParam("a.jpg", 3L * 1024 * 1024, null));
-        Assert.assertEquals(init.chunkCount(), 2);
-        service.uploadChunk(1L, init.uploadId(), 0, new ByteArrayInputStream(new byte[1024 * 1024]), 1024 * 1024);
-        // 合并时提示缺少第 1 片
-        assertSeenRuntime(() -> service.merge(1L, init.uploadId()), "分片不完整，缺少分片：[1]");
+        Assert.assertEquals(init.chunkCount(), 6);
+        service.uploadChunk(1L, init.uploadId(), 0, new ByteArrayInputStream(new byte[512 * 1024]), 512 * 1024);
+        // 合并时提示缺少第 1 至第 5 片
+        assertSeenRuntime(() -> service.merge(1L, init.uploadId()), "分片不完整，缺少分片：[1, 2, 3, 4, 5]");
     }
 
     /**

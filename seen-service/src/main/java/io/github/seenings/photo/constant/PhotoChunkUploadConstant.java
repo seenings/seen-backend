@@ -9,16 +9,16 @@ import java.util.regex.Pattern;
  */
 public final class PhotoChunkUploadConstant {
 
-    /** 默认分片大小：2MB */
-    public static final long DEFAULT_CHUNK_SIZE = 2L * 1024 * 1024;
+    /** 默认分片大小：512KB（不超过 Spring Boot 默认 multipart 单文件上限 1MB） */
+    public static final long DEFAULT_CHUNK_SIZE = 512L * 1024;
 
     /** 最小分片大小：256KB */
     public static final long MIN_CHUNK_SIZE = 256L * 1024;
 
-    /** 最大分片大小：8MB */
-    public static final long MAX_CHUNK_SIZE = 8L * 1024 * 1024;
+    /** 最大分片大小：1MB（等于 Spring Boot 默认 multipart 单文件上限，分片不可超过该值） */
+    public static final long MAX_CHUNK_SIZE = 1024L * 1024;
 
-    /** 单文件最大大小：100MB（与 multipart 配置保持一致） */
+    /** 单文件最大大小：100MB（业务上限，不再依赖 multipart 配置） */
     public static final long MAX_FILE_SIZE = 100L * 1024 * 1024;
 
     /** 分片临时目录保留时长：24 小时 */

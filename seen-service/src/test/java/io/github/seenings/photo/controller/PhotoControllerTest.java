@@ -263,7 +263,7 @@ public class PhotoControllerTest {
             }
             lastInitUserId = userId;
             // 固定返回 2 片会话
-            return new ChunkUploadInitResult("a".repeat(32), 2 * 1024 * 1024, 2, List.of());
+            return new ChunkUploadInitResult("a".repeat(32), 512 * 1024, 2, List.of());
         }
 
         @Override

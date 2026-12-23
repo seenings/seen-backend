@@ -23,7 +23,7 @@ public class PhotoChunkUploadUtilsTest {
      */
     @Test
     public void shouldUseDefaultChunkSizeWhenNullOrNonPositive() {
-        // 未传分片大小时返回默认 2MB
+        // 未传分片大小时返回默认 512KB
         Assert.assertEquals(PhotoChunkUploadUtils.resolveChunkSize(null), PhotoChunkUploadConstant.DEFAULT_CHUNK_SIZE);
         // 传 0 或负数时同样返回默认值
         Assert.assertEquals(PhotoChunkUploadUtils.resolveChunkSize(0), PhotoChunkUploadConstant.DEFAULT_CHUNK_SIZE);
@@ -37,13 +37,13 @@ public class PhotoChunkUploadUtilsTest {
     public void shouldClampChunkSizeToRange() {
         // 小于下限时提升到 256KB
         Assert.assertEquals(PhotoChunkUploadUtils.resolveChunkSize(1024), PhotoChunkUploadConstant.MIN_CHUNK_SIZE);
-        // 大于上限时压低到 8MB
+        // 大于上限时压低到 1MB
         Assert.assertEquals(PhotoChunkUploadUtils.resolveChunkSize(1024 * 1024 * 1024),
                 PhotoChunkUploadConstant.MAX_CHUNK_SIZE);
         // 上下限本身与区间内的值原样返回
         Assert.assertEquals(PhotoChunkUploadUtils.resolveChunkSize((int) PhotoChunkUploadConstant.MIN_CHUNK_SIZE),
                 PhotoChunkUploadConstant.MIN_CHUNK_SIZE);
-        Assert.assertEquals(PhotoChunkUploadUtils.resolveChunkSize(1024 * 1024), 1024 * 1024);
+        Assert.assertEquals(PhotoChunkUploadUtils.resolveChunkSize(768 * 1024), 768 * 1024);
         Assert.assertEquals(PhotoChunkUploadUtils.resolveChunkSize((int) PhotoChunkUploadConstant.MAX_CHUNK_SIZE),
                 PhotoChunkUploadConstant.MAX_CHUNK_SIZE);
     }
