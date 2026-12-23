@@ -21,9 +21,11 @@ import org.testng.annotations.Test;
 import cn.hutool.core.io.FileUtil;
 import io.github.seenings.common.exception.SeenRuntimeException;
 import io.github.seenings.file.model.StorageTypeAndPath;
+import io.github.seenings.photo.constant.PhotoChunkUploadConstant;
 import io.github.seenings.photo.http.HttpPhotoService;
 import io.github.seenings.photo.model.ChunkUploadInitParam;
 import io.github.seenings.photo.model.ChunkUploadInitResult;
+import io.github.seenings.photo.util.PhotoChunkUploadUtils;
 import io.github.seenings.sys.config.SeenConfig;
 import io.github.seenings.time.component.NowComponent;
 
@@ -106,7 +108,7 @@ public class PhotoChunkUploadServiceImplTest {
         Assert.assertNotNull(result.uploadId());
         Assert.assertEquals(result.uploadId().length(), 32);
         // 分片大小与分片数应符合预期
-        Assert.assertEquals(result.chunkSize(), (int) PhotoChunkUploadServiceImpl.DEFAULT_CHUNK_SIZE);
+        Assert.assertEquals(result.chunkSize(), (int) PhotoChunkUploadConstant.DEFAULT_CHUNK_SIZE);
         Assert.assertEquals(result.chunkCount(), 3);
         // 新会话没有已上传分片
         Assert.assertTrue(result.uploadedChunkIndexes().isEmpty());
@@ -119,10 +121,10 @@ public class PhotoChunkUploadServiceImplTest {
     public void shouldClampChunkSize() {
         // 过小的分片大小提升到下限
         ChunkUploadInitResult min = service.init(1L, new ChunkUploadInitParam("a.jpg", 10L, 1));
-        Assert.assertEquals(min.chunkSize(), (int) PhotoChunkUploadServiceImpl.MIN_CHUNK_SIZE);
+        Assert.assertEquals(min.chunkSize(), (int) PhotoChunkUploadConstant.MIN_CHUNK_SIZE);
         // 过大的分片大小压低到上限
         ChunkUploadInitResult max = service.init(1L, new ChunkUploadInitParam("a.jpg", 10L, 100 * 1024 * 1024));
-        Assert.assertEquals(max.chunkSize(), (int) PhotoChunkUploadServiceImpl.MAX_CHUNK_SIZE);
+        Assert.assertEquals(max.chunkSize(), (int) PhotoChunkUploadConstant.MAX_CHUNK_SIZE);
     }
 
     /**
@@ -140,7 +142,7 @@ public class PhotoChunkUploadServiceImplTest {
         assertSeenRuntime(() -> service.init(1L, new ChunkUploadInitParam("a.jpg", 0L, null)), "文件为空");
         // 超过 100MB 上限
         assertSeenRuntime(() -> service.init(1L,
-                new ChunkUploadInitParam("a.jpg", PhotoChunkUploadServiceImpl.MAX_FILE_SIZE + 1, null)), "文件不能超过100MB");
+                new ChunkUploadInitParam("a.jpg", PhotoChunkUploadConstant.MAX_FILE_SIZE + 1, null)), "文件不能超过100MB");
         // 文件名为相对路径特殊名
         assertSeenRuntime(() -> service.init(1L, new ChunkUploadInitParam("..", 10L, null)), "文件名不合法");
     }
@@ -234,7 +236,7 @@ public class PhotoChunkUploadServiceImplTest {
         assertSeenRuntime(() -> service.uploadChunk(1L, init.uploadId(), 0, new ByteArrayInputStream(new byte[1]), 0L), "分片内容为空");
         // 分片大小超过会话约定分片大小
         assertSeenRuntime(() -> service.uploadChunk(1L, init.uploadId(), 0, new ByteArrayInputStream(new byte[1]),
-                PhotoChunkUploadServiceImpl.DEFAULT_CHUNK_SIZE + 1), "分片大小超出限制");
+                PhotoChunkUploadConstant.DEFAULT_CHUNK_SIZE + 1), "分片大小超出限制");
     }
 
     /**
@@ -290,15 +292,15 @@ public class PhotoChunkUploadServiceImplTest {
     @Test
     public void shouldSanitizeFileName() {
         // Unix 路径穿越只保留文件名
-        Assert.assertEquals(PhotoChunkUploadServiceImpl.sanitizeFileName("../../etc/passwd"), "passwd");
+        Assert.assertEquals(PhotoChunkUploadUtils.sanitizeFileName("../../etc/passwd"), "passwd");
         // Windows 路径只保留文件名
-        Assert.assertEquals(PhotoChunkUploadServiceImpl.sanitizeFileName("C:\\Users\\a\\照片.jpg"), "照片.jpg");
+        Assert.assertEquals(PhotoChunkUploadUtils.sanitizeFileName("C:\\Users\\a\\照片.jpg"), "照片.jpg");
         // 非法字符替换为下划线
-        Assert.assertEquals(PhotoChunkUploadServiceImpl.sanitizeFileName("a:b*c?.jpg"), "a_b_c_.jpg");
+        Assert.assertEquals(PhotoChunkUploadUtils.sanitizeFileName("a:b*c?.jpg"), "a_b_c_.jpg");
         // 空白文件名
-        assertSeenRuntime(() -> PhotoChunkUploadServiceImpl.sanitizeFileName(" "), "文件名不能为空");
+        assertSeenRuntime(() -> PhotoChunkUploadUtils.sanitizeFileName(" "), "文件名不能为空");
         // 相对路径特殊名
-        assertSeenRuntime(() -> PhotoChunkUploadServiceImpl.sanitizeFileName(".."), "文件名不合法");
+        assertSeenRuntime(() -> PhotoChunkUploadUtils.sanitizeFileName(".."), "文件名不合法");
     }
 
     /**
