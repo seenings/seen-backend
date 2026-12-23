@@ -23,11 +23,12 @@ import cn.hutool.core.util.RandomUtil;
 import io.github.seenings.common.exception.SeenRuntimeException;
 import io.github.seenings.common.model.R;
 import io.github.seenings.common.util.ResUtils;
+import io.github.seenings.photo.constant.PhotoChunkUploadConstant;
 import io.github.seenings.photo.http.HttpPhotoService;
 import io.github.seenings.photo.model.ChunkUploadInitParam;
 import io.github.seenings.photo.model.ChunkUploadInitResult;
 import io.github.seenings.photo.service.PhotoChunkUploadService;
-import io.github.seenings.photo.service.impl.PhotoChunkUploadServiceImpl;
+import io.github.seenings.photo.util.PhotoChunkUploadUtils;
 import io.github.seenings.sys.config.SeenConfig;
 import io.github.seenings.sys.constant.PublicConstant;
 import io.github.seenings.time.component.NowComponent;
@@ -77,15 +78,15 @@ public class PhotoController {
         // 解码并清洗文件名，防止路径穿越与空文件名导致的空指针
         String cleanName;
         try {
-            cleanName = PhotoChunkUploadServiceImpl.sanitizeFileName(decodeFileName(file.getOriginalFilename()));
+            cleanName = PhotoChunkUploadUtils.sanitizeFileName(decodeFileName(file.getOriginalFilename()));
         } catch (SeenRuntimeException e) {
             log.warn("上传文件名不合法：{}", file.getOriginalFilename());
             return ResUtils.error(e.getMessage());
         }
         // 超过单文件上限时拒绝
         long size = file.getSize();
-        if (size > PhotoChunkUploadServiceImpl.MAX_FILE_SIZE) {
-            return ResUtils.error("文件不能超过" + (PhotoChunkUploadServiceImpl.MAX_FILE_SIZE / 1024 / 1024) + "MB");
+        if (size > PhotoChunkUploadConstant.MAX_FILE_SIZE) {
+            return ResUtils.error("文件不能超过" + (PhotoChunkUploadConstant.MAX_FILE_SIZE / 1024 / 1024) + "MB");
         }
         // 按日期分目录保存本地文件，对象存储使用「日期-文件名」作为对象名
         String date = nowComponent.nowToBasicIsoDate();
