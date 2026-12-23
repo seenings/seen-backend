@@ -64,7 +64,8 @@
 
 ### 5.4 文件存储规则
 
-照片 ID 与文件 ID 保持一一对应。
+1. 照片 ID 与文件 ID 保持一一对应；
+2. 照片上传支持分片上传：`/seen/rest-v1/photo/photo/upload` 保留整文件直传（兼容小文件与旧版客户端），前端对超过 2MB 的文件调用 `/seen/rest-v1/photo/photo/chunk/init` → `chunk/upload` → `chunk/merge` 三步完成上传；分片暂存于照片目录同级 `.photo-chunk/`，合并校验大小一致后上传 MinIO 并写入照片记录，成功后清理分片，超过 24 小时未完成的会话在下次初始化时自动清理。
 
 ### 5.5 分布式中间件部署规范
 
