@@ -1,6 +1,7 @@
 # seen-backend 操作手册
 
-本文档整理项目的环境配置、版本发布和站点文档发布流程。项目介绍见 [README.md](README.md)（简体中文）/ [README.en.md](README.en.md)（English），本文件只保留可直接执行的配置、构建、部署与发布命令。
+本文档整理项目的环境配置、版本发布和站点文档发布流程。项目介绍见 [README.md](README.md)
+（简体中文）/ [README.en.md](README.en.md)（English），本文件只保留可直接执行的配置、构建、部署与发布命令。
 
 ## 目录
 
@@ -51,12 +52,12 @@ cd ~\IdeaProjects\seenings\seen-backend;
 
 对话古文解读使用以下环境变量（已写入 `.env.secret.txt`，修改后需重新加载并重启 `seen-service`）：
 
-| 变量 | 说明 |
-|---|---|
-| `ARK_AI_API_KEY` | 火山方舟接口密钥（只在服务端使用） |
+| 变量              | 说明                                                                   |
+|-------------------|------------------------------------------------------------------------|
+| `ARK_AI_API_KEY`  | 火山方舟接口密钥（只在服务端使用）                                     |
 | `ARK_AI_BASE_URL` | 方舟 OpenAI 兼容接口地址（`https://ark.cn-beijing.volces.com/api/v3`） |
-| `ARK_AI_MODEL` | 模型名（`deepseek-v4-1-flash-economy-261214`） |
-| `ARK_AI_NAME` | 前端展示的模型名（`火山方舟 · DeepSeek-V4.1-Flash`） |
+| `ARK_AI_MODEL`    | 模型名（`deepseek-v4-1-flash-economy-261214`）                         |
+| `ARK_AI_NAME`     | 前端展示的模型名（`火山方舟 · DeepSeek-V4.1-Flash`）                   |
 
 ## 二、版本管理
 
@@ -76,7 +77,7 @@ cd ~\IdeaProjects\seenings\seen-backend;
 
 ```powershell
 git add .;
-git commit -m "feat: 处理 聊天对话，文字来源解读，closes #79";
+git commit -m "feat: 增加分片文件上传 #110";
 git pull origin main --rebase;
 $tag = "v$env:SEEN_VERSION";
 git tag -a $tag -m "发布版本 $env:SEEN_VERSION";
@@ -97,9 +98,12 @@ git push origin dev_chixh;
 mvn clean source:jar-no-fork deploy -Dspring-boot.repackage.skip=true
 ```
 
-> `source:jar-no-fork` 负责生成并挂载 `-sources.jar`（Maven Central 强制要求），必须在 `deploy` 之前、同一次 Maven 调用中执行。pom 中已不再绑定 `maven-source-plugin`，本地手动发布时同样需要带上该目标，否则发布会被 Central 拒绝。
+> `source:jar-no-fork` 负责生成并挂载 `-sources.jar`（Maven Central 强制要求），必须在 `deploy` 之前、同一次 Maven 调用中执行。pom
+> 中已不再绑定 `maven-source-plugin`，本地手动发布时同样需要带上该目标，否则发布会被 Central 拒绝。
 >
-> 工作流所需的仓库 Secrets：`GPG_PRIVATE_KEY`（`gpg --armor --export-secret-keys <KEY_ID>` 导出的 ASCII 私钥，支持明文 armor 或 base64）、`GPG_PASSPHRASE`（私钥口令，无口令可留空）、`NEXUS_USERNAME`、`NEXUS_PASSWORD`。若 `GPG_PRIVATE_KEY` 为空会直接报错提示，避免出现 `gpg: no valid OpenPGP data found`。
+> 工作流所需的仓库 Secrets：`GPG_PRIVATE_KEY`（`gpg --armor --export-secret-keys <KEY_ID>` 导出的 ASCII 私钥，支持明文
+> armor 或 base64）、`GPG_PASSPHRASE`（私钥口令，无口令可留空）、`NEXUS_USERNAME`、`NEXUS_PASSWORD`。若 `GPG_PRIVATE_KEY`
+> 为空会直接报错提示，避免出现 `gpg: no valid OpenPGP data found`。
 
 ## 四、站点文档发布
 
@@ -116,7 +120,8 @@ mvn clean source:jar-no-fork deploy -Dspring-boot.repackage.skip=true
 ./mvnw scm-publish:publish-scm;
 ```
 
-> 单元测试报告：执行 `./mvnw test` 后，各模块会在 `target/site/surefire.html` 生成 Surefire HTML 测试报告（`maven-surefire-report-plugin` 的 `report-only` 已绑定到 `test` 阶段）。
+> 单元测试报告：执行 `./mvnw test` 后，各模块会在 `target/site/surefire.html` 生成 Surefire HTML 测试报告（
+> `maven-surefire-report-plugin` 的 `report-only` 已绑定到 `test` 阶段）。
 
 发布完成后可清理构建产物：
 
