@@ -42,6 +42,14 @@ public class ArticleController {
 
     @PostMapping("user-id-to-primary-photo-id")
     public R<Map<Long, List<Integer>>> userIdToPrimaryPhotoId(@RequestBody Set<Long> userIds) {
+        // 拦截 null 或非正数ID，避免 NaN 序列化为 null 后导致下游 500
+        if (UserIds.hasInvalid(userIds)) {
+            return ResUtils.error("用户ID不能为空");
+        }
+        // 空集合直接返回空结果
+        if (userIds == null || userIds.isEmpty()) {
+            return ResUtils.ok(Collections.emptyMap());
+        }
         Map<Long, Set<IntroduceTypeAndPhoto>> userIdToIntroduceTypeAndPhotoMap = httpUserIntroducePhotoService
                 .userIdToIntroduceTypeAndPhoto(userIds);
         Map<Long, Integer> userIdMainPhotoIdMap = httpUserMainPhotoService.userIdPhotoId(userIds);
@@ -56,7 +64,10 @@ public class ArticleController {
         Map<Long, List<Integer>> result = userIds.stream().map(userId -> {
             Integer mainPhotoId = userIdMainPhotoIdMap.get(userId);
             List<Integer> mainPagePhotoIds = userIdToMainPagePhotoIdMap.get(userId);
-            List<Integer> primaryPhotoIds = ListUtils.union(Collections.singletonList(mainPhotoId), mainPagePhotoIds);
+            // 缺失主照片ID时不放入 null，避免下游图片服务出现脏数据
+            List<Integer> primaryPhotoIds = ListUtils.union(
+                    mainPhotoId == null ? Collections.emptyList() : Collections.singletonList(mainPhotoId),
+                    mainPagePhotoIds == null ? Collections.emptyList() : mainPagePhotoIds);
             return Pair.of(userId, primaryPhotoIds);
         }).collect(Collectors.toMap(Pair::getKey, Pair::getValue));
         return ResUtils.ok(result);
@@ -65,6 +76,14 @@ public class ArticleController {
     @PostMapping("user-id-to-introduce-type-and-photo-url")
     public R<Map<Long, Set<IntroduceTypeAndPhoto>>> userIdToIntroduceTypeAndPhotoUrl(
             @RequestBody Set<Long> userIds) {
+        // 拦截 null 或非正数ID，避免非法请求触发下游 500
+        if (UserIds.hasInvalid(userIds)) {
+            return ResUtils.error("用户ID不能为空");
+        }
+        // 空集合直接返回空结果
+        if (userIds == null || userIds.isEmpty()) {
+            return ResUtils.ok(Collections.emptyMap());
+        }
         Map<Long, Set<IntroduceTypeAndPhoto>> userIdToIntroduceTypeAndPhotoMap = httpUserIntroducePhotoService
                 .userIdToIntroduceTypeAndPhoto(userIds);
         Map<Long, Set<IntroduceTypeAndPhoto>> collect = userIdToIntroduceTypeAndPhotoMap.entrySet().stream()
