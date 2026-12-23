@@ -57,8 +57,31 @@ public class InfoController {
     @Resource
     private UserInfoService userInfoService;
 
+    /**
+     * 校验用户ID集合：非法ID返回业务错误，空集合返回空结果，合法时返回 null 继续查询。
+     *
+     * @param userIds 用户ID集合
+     * @param <T>     结果值类型
+     * @return 非法或空集合对应的响应，合法时返回 null
+     */
+    private static <T> R<Map<Long, T>> invalidUserIdsOrEmpty(Set<Long> userIds) {
+        // 拦截 null 或非正数ID，避免 NaN 序列化为 null 后触发下游 500
+        if (UserIds.hasInvalid(userIds)) {
+            return ResUtils.error("用户ID不能为空");
+        }
+        // 空集合直接返回空结果，不访问数据库或下游服务
+        if (userIds == null || userIds.isEmpty()) {
+            return ResUtils.ok(Collections.emptyMap());
+        }
+        return null;
+    }
+
     @PostMapping("user-id-to-user-main-info")
     public R<Map<Long, UserMainInfo>> userIdToUserMainInfo(@RequestBody Set<Long> userIds) {
+        R<Map<Long, UserMainInfo>> invalid = invalidUserIdsOrEmpty(userIds);
+        if (invalid != null) {
+            return invalid;
+        }
         Map<Long, UserMainInfo> map = userInfoService.userIdToUserMainInfo(userIds);
         return ResUtils.ok(map);
     }
@@ -68,6 +91,10 @@ public class InfoController {
 
     @PostMapping("user-id-to-tag-name")
     public R<Map<Long, Set<String>>> userIdToTagName(@RequestBody Set<Long> userIds) {
+        R<Map<Long, Set<String>>> invalid = invalidUserIdsOrEmpty(userIds);
+        if (invalid != null) {
+            return invalid;
+        }
         Map<Long, Set<String>> map = httpTagService.userIdToTagName(userIds);
         return ResUtils.ok(map);
     }
@@ -86,14 +113,21 @@ public class InfoController {
 
     @PostMapping("user-id-to-user-introduce-info")
     public R<Map<Long, UserIntroduceInfo>> userIdToUserIntroduceInfo(@RequestBody Set<Long> userIds) {
-
+        R<Map<Long, UserIntroduceInfo>> invalid = invalidUserIdsOrEmpty(userIds);
+        if (invalid != null) {
+            return invalid;
+        }
+        // 用户不存在时下游返回空 Map，由前端展示统一空状态
         Map<Long, UserIntroduceInfo> result = infoService.userIdToUserIntroduceInfo(userIds);
         return ResUtils.ok(result);
     }
 
     @PostMapping("user-id-to-person-introduce")
     public R<Map<Long, List<PersonIntroduce>>> userIdToPersonIntroduce(@RequestBody Set<Long> userIds) {
-
+        R<Map<Long, List<PersonIntroduce>>> invalid = invalidUserIdsOrEmpty(userIds);
+        if (invalid != null) {
+            return invalid;
+        }
         Map<Long, List<PersonIntroduce>> userIdToPersonIntroduce = infoService.userIdToPersonIntroduce(userIds);
         return ResUtils.ok(userIdToPersonIntroduce);
     }
@@ -141,12 +175,20 @@ public class InfoController {
      */
     @PostMapping("user-id-to-user-info")
     public R<Map<Long, UserInfo>> userIdToUserInfo(@RequestBody Set<Long> userIds) {
+        R<Map<Long, UserInfo>> invalid = invalidUserIdsOrEmpty(userIds);
+        if (invalid != null) {
+            return invalid;
+        }
         Map<Long, UserInfo> userIdToUserInfoMap = infoService.userIdToUserInfo(userIds);
         return ResUtils.ok(userIdToUserInfoMap);
     }
 
     @PostMapping("dest-user-id-to-thumb")
     public R<Map<Long, Boolean>> destUserIdToThumb(@RequestBody Set<Long> destUserIds, @SessionAttribute Long userId) {
+        R<Map<Long, Boolean>> invalid = invalidUserIdsOrEmpty(destUserIds);
+        if (invalid != null) {
+            return invalid;
+        }
         Map<Long, Boolean> result = httpThumbUserService.thumbedUserIdToTrue(destUserIds, userId);
         return ResUtils.ok(result);
     }
@@ -154,6 +196,10 @@ public class InfoController {
 
     @PostMapping("dest-user-id-to-focus")
     public R<Map<Long, Boolean>> destUserIdToFocus(@RequestBody Set<Long> destUserIds, @SessionAttribute Long userId) {
+        R<Map<Long, Boolean>> invalid = invalidUserIdsOrEmpty(destUserIds);
+        if (invalid != null) {
+            return invalid;
+        }
         Map<Long, Boolean> result = httpFocusUserService.focusedUserIdToTrue(destUserIds, userId);
         return ResUtils.ok(result);
     }
