@@ -99,11 +99,16 @@ public class ChatUserController {
     @PostMapping("send-chat-text-message")
     public R<Integer> sendChatTextMessage(@RequestBody SingleContent singleContent,
                                           @RequestParam Long toUserId, @SessionAttribute Long userId) {
-        Integer textId = httpTextService.saveAndReturnId(singleContent.value());
+        // 校验请求体与文本内容，拦截 null 或纯空白消息，避免空白气泡落库
+        if (singleContent == null || singleContent.value() == null || singleContent.value().isBlank()) {
+            return ResUtils.error("聊天消息不能为空");
+        }
+        // 统一去除首尾空白后再保存正文，保证展示与存储一致
+        String text = singleContent.value().trim();
+        Integer textId = httpTextService.saveAndReturnId(text);
         Integer chatHistoryId = httpChatHistoryService.add(ContentType.TEXT, textId, userId, toUserId, false,
                 LocalDateTime.now());
         // 存储，调用微服务，推送消息
-
         httpPushChatMessageService.send(chatHistoryId);
         return ResUtils.ok(chatHistoryId);
     }
