@@ -1,7 +1,7 @@
 package io.github.seenings.chat.interpret.service.impl;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
 
 import org.jooq.DSLContext;
 import org.jooq.Field;
@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import io.github.seenings.chat.interpret.service.InterpretAgreementService;
+import io.github.seenings.time.util.SeenTimeUtils;
 
 /**
  * 对话古文解读隐私保护协议同意记录服务实现（jOOQ + 时态表）。
@@ -76,13 +77,21 @@ public class InterpretAgreementServiceImpl implements InterpretAgreementService 
     private final DSLContext dslContext;
 
     /**
+     * 全局时钟（UTC 语义，测试可注入固定时钟）。
+     */
+    private final Clock clock;
+
+    /**
      * 构造协议同意服务。
      *
      * @param dslContext jOOQ 上下文
+     * @param clock      全局时钟（容器注入 UTC 时钟；测试注入固定时钟）
      */
-    public InterpretAgreementServiceImpl(DSLContext dslContext) {
+    public InterpretAgreementServiceImpl(DSLContext dslContext, Clock clock) {
         // 注入 jOOQ 上下文
         this.dslContext = dslContext;
+        // 注入统一时钟，避免直接使用 JVM 默认时区
+        this.clock = clock;
     }
 
     @Override
@@ -101,8 +110,8 @@ public class InterpretAgreementServiceImpl implements InterpretAgreementService 
         if (!CURRENT_AGREEMENT_VERSION.equals(version)) {
             throw new IllegalArgumentException("协议版本已更新，请刷新页面后重试");
         }
-        // 当前时间作为新时态区间起点：截断到秒，避免 datetime 舍入后区间起点晚于当前时间导致查不到刚写入的同意记录
-        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        // 当前 UTC 时间作为新时态区间起点（截断到秒，避免 datetime 舍入后区间起点晚于当前时间导致查不到刚写入的同意记录）
+        LocalDateTime now = SeenTimeUtils.nowUtc(clock);
         // 已有同版本有效同意记录时幂等返回，避免重复写入历史
         if (hasAgreedAt(userId, version, now)) {
             return true;
@@ -131,6 +140,12 @@ public class InterpretAgreementServiceImpl implements InterpretAgreementService 
         });
         // 记录成功
         return true;
+    }
+
+    @Override
+    public boolean hasAgreed(Long userId, String agreementVersion) {
+        // 覆盖接口默认实现，使用注入时钟的 UTC 时间点查询，支持单测固定时间
+        return hasAgreedAt(userId, agreementVersion, SeenTimeUtils.nowUtc(clock));
     }
 
     @Override

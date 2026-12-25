@@ -34,6 +34,7 @@
 2. 次日重新随机抽取人员；
 3. 聊天对话解读：只取最近 12 条文字消息，由火山方舟大模型引用古文并标明篇段出处，解读对话背后的含义；对话为英文时改引英文古典名句，出处精确到幕/场、章、节、段；逐条解读必须覆盖最新一条消息，模型漏掉时自动附带纠正提示重试一次；
 4. 解读隐私协议同意：用户同意《对话古文解读隐私保护协议》后写入 `user_agreement_consent` 时态表（`valid_from / valid_to` 区间，仅追加不覆盖历史，支持任意时间点回溯），版本升级时关闭旧区间并新增新版本记录；该表由 Flyway 迁移脚本管理（`seen-service/src/main/resources/db/migration/V1__create_user_agreement_consent.sql`），后续表结构变更只新增更高版本脚本，不修改已发布脚本。
+5. 时间与时区：数据库、业务与接口统一按 UTC 绝对时刻处理，JSON 时间字段统一输出带 `Z` 的 ISO-8601（入参兼容带偏移、无偏移与纯日期）；用户时区偏好存 `user.time_zone`（IANA 时区名，由 `V3__add_user_time_zone.sql` 迁移新增），业务日界按用户时区换算，详见 [TIMEZONE.md](TIMEZONE.md)。
 
 ## 4 技术栈与分布式中间件
 
@@ -44,7 +45,7 @@
 | Redis | 分布式缓存 | 已编排 |
 | ZooKeeper | 分布式注册中心（网关服务发现） | 已编排 |
 | Kafka | 分布式消息队列 | 技术储备，暂未纳入本地编排 |
-| 火山方舟大模型（DeepSeek-V4.1-Flash） | 聊天对话古文解读（OpenAI 兼容 `/chat/completions`） | 无需编排，配置来自环境变量 `ARK_AI_*` |
+| 大模型：本地 Ollama（开发）/ 火山方舟（线上） | 聊天对话古文解读（OpenAI 兼容 `/chat/completions`）；本地开发经 `local-config/common-chixuehui.yml` 固定走本机 Ollama，线上由 `ARK_AI_*` 环境变量指向火山方舟 DeepSeek-V4.1-Flash | Ollama 需本机安装运行，不纳入编排 |
 
 ## 5 架构与存储约定
 

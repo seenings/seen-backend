@@ -28,21 +28,28 @@ public class AgreementFlywayMigrationTest {
     public void migrationShouldCreateAgreementConsentTable() throws Exception {
         // H2 内存库地址：独立库名避免与其他测试相互影响，使用 MySQL 兼容模式
         String url = "jdbc:h2:mem:flywayagreementdb;DB_CLOSE_DELAY=-1;MODE=MySQL";
+        // V3 需在已有 user 表上新增 time_zone 列：先按线上表结构创建最小 user 表
+        try (Connection connection = DriverManager.getConnection(url, "sa", "");
+             Statement statement = connection.createStatement()) {
+            statement.execute("create table `user` (id bigint auto_increment primary key, phone varchar(20))");
+        }
         // 执行 Flyway 迁移
         Flyway flyway = Flyway.configure()
                 .dataSource(url, "sa", "")
                 .locations("classpath:db/migration")
+                .baselineOnMigrate(true)
+                .baselineVersion("0")
                 .load();
         // 执行迁移并确保无失败
         flyway.migrate();
-        // 检查迁移历史中 V1 脚本为当前最新且成功应用
+        // 检查迁移历史中 V3 脚本为当前最新且成功应用
         MigrationInfo current = flyway.info().current();
         // 最新迁移不能为空
         Assert.assertNotNull(current);
-        // 版本号应为 V1
-        Assert.assertEquals(current.getVersion().getVersion(), "1");
+        // 版本号应为 V3
+        Assert.assertEquals(current.getVersion().getVersion(), "3");
         // 脚本名应与迁移文件一致
-        Assert.assertEquals(current.getScript(), "V1__create_user_agreement_consent.sql");
+        Assert.assertEquals(current.getScript(), "V3__add_user_time_zone.sql");
         // 迁移状态应为成功
         Assert.assertEquals(current.getState().name(), "SUCCESS");
         // 查询表字段，确认与设计结构一致
@@ -71,19 +78,34 @@ public class AgreementFlywayMigrationTest {
         Assert.assertTrue(columns.contains("agreed"));
         // 字段总数应为 9 个
         Assert.assertEquals(columns.size(), 9);
+        // 验证 V3 已为 user 表新增 time_zone 列（全球化用户时区偏好）
+        try (Connection connection = DriverManager.getConnection(url, "sa", "");
+             Statement statement = connection.createStatement();
+             ResultSet rs = statement.executeQuery(
+                     "select lower(column_name) from information_schema.columns "
+                             + "where lower(table_name) = 'user' and lower(column_name) = 'time_zone'")) {
+            Assert.assertTrue(rs.next(), "user 表必须包含 time_zone 列");
+        }
     }
 
     /**
      * 迁移应可重复执行（幂等）：再次 migrate 不产生额外版本。
      */
     @Test
-    public void migrationShouldBeIdempotent() {
+    public void migrationShouldBeIdempotent() throws Exception {
         // H2 内存库地址：独立库名
         String url = "jdbc:h2:mem:flywayagreementdb2;DB_CLOSE_DELAY=-1;MODE=MySQL";
+        // V3 需在已有 user 表上新增 time_zone 列
+        try (Connection connection = DriverManager.getConnection(url, "sa", "");
+             Statement statement = connection.createStatement()) {
+            statement.execute("create table `user` (id bigint auto_increment primary key, phone varchar(20))");
+        }
         // 第一次执行迁移
         Flyway flyway = Flyway.configure()
                 .dataSource(url, "sa", "")
                 .locations("classpath:db/migration")
+                .baselineOnMigrate(true)
+                .baselineVersion("0")
                 .load();
         // 执行迁移
         flyway.migrate();

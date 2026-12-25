@@ -2,7 +2,11 @@ package io.github.seenings.chat.interpret.service.impl;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
@@ -48,10 +52,17 @@ public class InterpretAgreementServiceImplTest {
     public void setUp() throws Exception {
         // H2 内存库地址：使用 MySQL 兼容模式，贴近生产 MySQL 语法
         String url = "jdbc:h2:mem:agreementdb;DB_CLOSE_DELAY=-1;MODE=MySQL";
+        // V3 在已有 user 表上新增 time_zone 列：测试库先建最小 user 表（真实库由 init.sql 创建）
+        try (Connection initConnection = DriverManager.getConnection(url, "sa", "");
+             java.sql.Statement initStatement = initConnection.createStatement()) {
+            initStatement.execute("create table `user` (id bigint auto_increment primary key, phone varchar(20))");
+        }
         // 用 Flyway 执行迁移脚本，保证测试使用与生产一致的建表语句
         Flyway.configure()
                 .dataSource(url, "sa", "")
                 .locations("classpath:db/migration")
+                .baselineOnMigrate(true)
+                .baselineVersion("0")
                 .load()
                 .migrate();
         // 获取数据库连接供 jOOQ 使用
@@ -68,8 +79,9 @@ public class InterpretAgreementServiceImplTest {
     public void cleanTable() {
         // 清空表数据
         dsl.execute("delete from user_agreement_consent");
-        // 创建被测服务
-        service = new InterpretAgreementServiceImpl(dsl);
+        // 创建被测服务：固定时钟并故意使用非 UTC 时区，验证服务内部统一换算为 UTC
+        Clock fixedClock = Clock.fixed(Instant.parse("2026-12-23T22:30:15Z"), ZoneId.of("Asia/Shanghai"));
+        service = new InterpretAgreementServiceImpl(dsl, fixedClock);
     }
 
     /**
@@ -137,8 +149,9 @@ public class InterpretAgreementServiceImplTest {
      */
     @Test
     public void agreeNewVersionShouldCloseOldPeriodAndKeepHistory() {
-        // 模拟历史：昨天同意过旧版本 0.9，当前仍有效
-        LocalDateTime yesterday = LocalDateTime.now().minusDays(1);
+        // 模拟历史：昨天（按固定时钟的 UTC 时间）同意过旧版本 0.9，当前仍有效
+        LocalDateTime yesterday = LocalDateTime.ofInstant(Instant.parse("2026-12-23T22:30:15Z"), ZoneOffset.UTC)
+                .minusDays(1);
         // 直接插入旧版本有效记录
         dsl.execute("insert into user_agreement_consent "
                         + "(user_id, agreement_code, agreement_version, agreed, valid_from, valid_to, update_time) "
@@ -198,5 +211,28 @@ public class InterpretAgreementServiceImplTest {
         int count = dsl.fetchCount(DSL.table("user_agreement_consent"), DSL.field("user_id").eq(1006L));
         // 断言无数据
         Assert.assertEquals(count, 0);
+    }
+
+    /**
+     * 写入的时态区间时间应为 UTC，不受注入时钟时区影响（固定时钟时区故意设为 Asia/Shanghai）。
+     */
+    @Test
+    public void agreeShouldStoreUtcTimeRegardlessOfClockZone() {
+        // 同意当前版本
+        Assert.assertTrue(service.agree(1007L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
+        // 读取写入的区间起点
+        LocalDateTime validFrom = dsl.select(InterpretAgreementServiceImpl.Meta.VALID_FROM)
+                .from(InterpretAgreementServiceImpl.Meta.TABLE_NAME)
+                .where(InterpretAgreementServiceImpl.Meta.USER_ID.eq(1007L))
+                .fetchOne(InterpretAgreementServiceImpl.Meta.VALID_FROM);
+        // 固定时钟瞬时为 2026-12-23T22:30:15Z，UTC 墙上时间应为 22:30:15 而不是上海时间次日 06:30:15
+        Assert.assertEquals(validFrom, LocalDateTime.of(2026, 12, 23, 22, 30, 15));
+        // 当前时刻（固定时钟）应命中当前生效记录
+        Assert.assertTrue(service.hasAgreed(1007L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
+        // 早于 valid_from 1 秒时尚未生效
+        Assert.assertFalse(service.hasAgreedAt(1007L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION,
+                validFrom.minusSeconds(1)));
+        // 恰好等于 valid_from 时生效（时态区间左闭）
+        Assert.assertTrue(service.hasAgreedAt(1007L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION, validFrom));
     }
 }

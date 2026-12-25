@@ -217,19 +217,32 @@ Docker 线上 15:00（UTC）用户发消息 → 后端 `LocalDateTime.now()` = `
 
 > 说明：按池老师确认的口径，线上全部时间列统一强制 -8h（包括实测原已为 UTC 语义的业务列）；换算后时间语义以本次执行结果为准，后续 P1 代码与前端按 UTC 解释。
 
-### P3 接口契约升级 ⬜ 待排期
+### P3 接口契约升级 ✅ 已完成（2026-12-25）
 
-- 领域模型与 DTO 由 `LocalDateTime` 换 `Instant`（或 `OffsetDateTime`），对外统一输出带 `Z` 的 ISO-8601；
-- HTTP 入参（`Apply/Look/Agree` 等接口）改 `Instant` 或显式约定「无偏移按 UTC 解释」；
-- 前端 `date-util.ts` 已兼容带偏移与无偏移两种字符串，切换期无需再改前端；
-- 抓包确认所有时间字段均带 `Z`/偏移，单测固定 `Clock` 覆盖跨日与 DST。
+- **全局 JSON 时间契约**：`seen-spring-config` 新增 `SeenJacksonConfig` 并注册到 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`，通过 Jackson 3 `JsonMapperBuilderCustomizer` 全局生效：
+  - 出参：`LocalDateTime`（UTC 墙上时间）统一输出 ISO-8601 带 `Z`，如 `2026-12-25T03:45:59Z` / `2026-12-25T03:45:59.123Z`；`LocalDate` 仍为 `YYYY-MM-DD` 纯日期不变；`null` 仍为 `null`。
+  - 入参：兼容带 `Z`、带 `±HH:mm` 偏移、无偏移（按 UTC 解释）、空格分隔、纯日期（按当天 UTC 零点）、毫秒时间戳与空串；非法时间抛格式异常映射为 400。
+  - 说明：项目内自建 Jackson 2 `ObjectMapper`（大模型客户端、分片上传等）仅处理内部报文，不对外输出时间字段，不受此配置影响。
+- **业务时区语义**：`InterpretAgreementServiceImpl` 注入 `Clock`（全局 `Clock.systemUTC()`），时态表 `valid_from/valid_to` 统一按 UTC 写入与比较；`UserPOServiceImpl` 更新/插入时间改用 `SeenTimeUtils.nowUtc()`。
+- **前端统一解析**：`seen-font-end` 的 `DateUtil` 统一 `parseServerDateTime`（带偏移按绝对时刻、无偏移按 UTC）、`formatInZone`、`toUtcIso`、`createLocalDate`、`formatDateOnly`，新增 `parseDateOnly` 与组件改造（生日纯日期不再经 `new Date("YYYY-MM-DD")` 跨时区错一天）。
+- **测试与抓包**：
+  - `SeenJacksonConfigTest` 4 例、`SeenHttpTimeContractTest` 2 例（MockMvc 走 Spring MVC 的 `JacksonJsonHttpMessageConverter` 抓取真实 HTTP 报文）：GET 响应 `sendTime/updateTime/expireTime` 全部带 `Z`、`birthDate` 保持 `1999-01-01`、`nullTime` 为 `null`；POST 入参 `+08:00` / `-05:00` / 无偏移 / 纯日期均正确换算为 UTC 并带 `Z` 回显。
+  - `InterpretAgreementServiceImplTest` 使用固定 `Clock`（带上海时区）验证落库仍为 UTC；`date-util.spec.ts` 覆盖前端各解析/格式化分支（27→33 例全过）。
+  - 本地启动实测（`chixuehui` profile）：登录后 `POST /seen/rest-v1/user/self-info/self-time-zone` 返回 `null`；`save-time-zone?timeZone=+08:00` 返回 `时区不合法`；保存 `Asia/Shanghai` 后 `GET /seen/rest-v1/user/info/self-user-info` 返回 `"timeZone":"Asia/Shanghai"`，库内 `user.time_zone` 同步；传空串恢复 `NULL`；纯日期接口 `birthDate` 为纯日期字段。
 
-### P4 全球化能力 ⬜ 待排期
+### P4 全球化能力 ✅ 已完成（当前代码范围，2026-12-25）
 
-- 用户资料新增 `time_zone`（IANA 名），登录/注册时前端上报设备时区；
-- 「今天/昨天/本月」统计按用户时区换算再查 UTC 区间；
-- 定时任务显式 `zone`；管理端/报表支持时区切换；
-- 前端设置项「时区：跟随设备 / 指定时区」，展示层用 `DateUtil.formatInZone`。
+- **用户资料 `time_zone`**：新增 Flyway `V3__add_user_time_zone.sql`（不修改 V1/V2），为 `user` 表增加 `time_zone varchar(64) NULL`；`UserService/UserPOServiceImpl` 新增 `userIdToTimeZone`、`setTimeZone`，校验只接受 IANA 时区名（拒绝 `+08:00`、`CST` 等偏移/缩写，空白存 `NULL` 表示跟随设备）。
+- **接口**：`UserController` HTTP 接口新增 `userId-to-time-zone`、`set-time-zone`；`SelfInfoController` 新增 `POST self-time-zone`、`POST save-time-zone`；`GET self-user-info` 返回 `UserInfo.timeZone`。
+- **前端**：
+  - 新增 `src/main/ts/util/time-zone-util.ts`：设备时区探测、IANA 校验、本地缓存（`seen-time-zone`）、`formatDateTime` 按用户生效时区调用 `DateUtil.formatInZone`，全部有单测（`time-zone-util.spec.ts` 6 例）。
+  - 登录成功自动同步：服务端已有时区则缓存本地，未设置时上报设备时区（`LoginPage.vue`）。
+  - 设置页新增「时区」项（`SettingPage.vue`）：跟随设备（显示设备探测值）/ 常用 IANA 时区 / 自定义输入，保存写入服务端并同步本地缓存；好友申请页时间展示改用 `TimeZoneUtil.formatDateTime`。
+- **业务日界与定时任务**：
+  - `SeenTimeUtils` 新增 `isValidTimeZone`、`isValidTimeZoneOrBlank`、`resolveZone`、`todayInZone`、`startOfDayUtc`、`endOfDayExclusiveUtc`：按用户时区的某天换算为 UTC 半开区间 `[start, end)`，跨日界与 DST（纽约 2026-03-08 为 23 小时日、2026-11-01 为 25 小时日）均由时区规则计算，查询侧使用 `col >= start AND col < end` 避免 `DATE(col)` 索引失效。
+  - 单测 `SeenTimeUtilsTest` 新增 7 例（共 12 例）：`-11`（Pacific/Pago_Pago）与 `+14`（Pacific/Kiritimati）同一日历日 UTC 起点相差 25 小时、同一瞬间分属不同当地日、DST 切换日区间长度 23/25 小时。
+  - **说明**：当前代码库中不存在业务统计接口、管理端报表与 `@Scheduled` 定时任务（全仓检索确认），因此无法实际跑「今天发消息→今天统计命中」接口与预约场景；已在工具层与单测层用 `-11/+14` 账号时区和 DST 切换日覆盖该算法，后续新增统计/预约/定时任务时直接复用 `SeenTimeUtils` 日界方法，并在定时任务上显式指定 `zone`。
+- **实测**：本地 `chixuehui` profile 启动 `seen-service` 自动执行 V3（`flyway_schema_history` 版本 3 成功），`user` 表新增 `time_zone` 列；启动本地 `seen-user` 后完成上述时区接口端到端校验（保存/读取/非法拒绝/清空恢复），测试后已将本地测试账号时区恢复为 `NULL`。
 
 ---
 

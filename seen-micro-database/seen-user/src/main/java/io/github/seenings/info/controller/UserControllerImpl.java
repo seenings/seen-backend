@@ -33,4 +33,14 @@ public class UserControllerImpl implements UserController {
     public Long set(String phoneNumber) {
         return userService.set(phoneNumber);
     }
+
+    @Override
+    public Map<Long, String> userIdToTimeZone(Set<Long> userIds) {
+        return userService.userIdToTimeZone(userIds);
+    }
+
+    @Override
+    public boolean setTimeZone(Long userId, String timeZone) {
+        return userService.setTimeZone(userId, timeZone);
+    }
 }

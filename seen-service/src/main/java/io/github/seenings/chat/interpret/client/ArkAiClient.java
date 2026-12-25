@@ -1,5 +1,6 @@
 package io.github.seenings.chat.interpret.client;
 
+import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,18 +61,16 @@ public class ArkAiClient {
      * @return 模型输出的文本内容
      */
     public String chat(String systemPrompt, String userPrompt) {
-        // 密钥缺失时直接报错，避免带着空凭据请求外部接口
-        if (!StringUtils.hasText(properties.getApiKey())) {
+        // 基础地址去掉末尾斜杠后拼接对话补全路径
+        String baseUrl = resolveBaseUrl();
+        // 本地 Ollama 不校验密钥可留空；远端方舟必须配置密钥，避免带着空凭据请求外部接口
+        if (!StringUtils.hasText(properties.getApiKey()) && !isLocalEndpoint(baseUrl)) {
             throw new IllegalStateException("未配置 ARK_AI_API_KEY，无法调用对话解读服务");
         }
         // 模型名同样必须配置
         if (!StringUtils.hasText(properties.getModel())) {
             throw new IllegalStateException("未配置 ARK_AI_MODEL，无法调用对话解读服务");
         }
-        // 基础地址去掉末尾斜杠后拼接对话补全路径
-        String baseUrl = StringUtils.hasText(properties.getBaseUrl())
-                ? properties.getBaseUrl().replaceAll("/+$", "")
-                : "https://ark.cn-beijing.volces.com/api/v3";
         // 组装 OpenAI 兼容请求体：默认关闭深度思考以把响应时间压到十几秒内
         Map<String, Object> body = buildBody(systemPrompt, userPrompt, true);
         String responseBody;
@@ -79,8 +78,10 @@ public class ArkAiClient {
             // 发起请求
             responseBody = postChat(baseUrl, body);
         } catch (RestClientResponseException e) {
-            // 兼容不支持 thinking 参数的模型：返回 400 且错误信息与 thinking 有关时，去掉该参数重试一次
-            if (e.getStatusCode().value() == 400 && containsIgnoreCase(e.getResponseBodyAsString(), "thinking")) {
+            // 兼容不支持关闭思考参数的模型：返回 400 且错误信息与 thinking / reasoning_effort 有关时，去掉该参数重试一次
+            String errorBody = e.getResponseBodyAsString();
+            if (e.getStatusCode().value() == 400 && (containsIgnoreCase(errorBody, "thinking")
+                    || containsIgnoreCase(errorBody, "reasoning_effort"))) {
                 responseBody = postChat(baseUrl, buildBody(systemPrompt, userPrompt, false));
             } else {
                 // 其他非 2xx：记录状态码与截断后的响应，便于排查但不含密钥
@@ -122,9 +123,27 @@ public class ArkAiClient {
         body.put("max_tokens", 2000);
         // 关闭深度思考：实测同一提示词可从约 80 秒缩短到约 12 秒
         if (disableThinking) {
-            body.put("thinking", Map.of("type", "disabled"));
+            if (isLocalEndpoint(resolveBaseUrl())) {
+                // Ollama 的 OpenAI 兼容端点忽略 thinking 字段，需用 reasoning_effort=none 关闭思考，
+                // 否则 qwen3.5 思考过程会耗尽 max_tokens 导致正文内容为空
+                body.put("reasoning_effort", "none");
+            } else {
+                // 火山方舟推理模型使用 thinking.type=disabled 开关
+                body.put("thinking", Map.of("type", "disabled"));
+            }
         }
         return body;
+    }
+
+    /**
+     * 解析并规范化大模型基础地址：去掉末尾斜杠，未配置时回退到火山方舟默认地址。
+     *
+     * @return 基础地址
+     */
+    private String resolveBaseUrl() {
+        return StringUtils.hasText(properties.getBaseUrl())
+                ? properties.getBaseUrl().replaceAll("/+$", "")
+                : "https://ark.cn-beijing.volces.com/api/v3";
     }
 
     /**
@@ -144,14 +163,33 @@ public class ArkAiClient {
             throw new IllegalStateException("构造大模型请求失败", e);
         }
         // POST {baseUrl}/chat/completions，Bearer 密钥只放在请求头，不进请求体与日志
-        return restClient.post()
+        RestClient.RequestBodySpec request = restClient.post()
                 .uri(baseUrl + "/chat/completions")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.getApiKey().trim())
                 .contentType(MediaType.APPLICATION_JSON)
-                .accept(MediaType.APPLICATION_JSON)
-                .body(payload)
-                .retrieve()
-                .body(String.class);
+                .accept(MediaType.APPLICATION_JSON);
+        // 本地 Ollama 无密钥时不发送 Authorization 头，避免把空口令或无关密钥带给本机服务
+        if (StringUtils.hasText(properties.getApiKey())) {
+            request.header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.getApiKey().trim());
+        }
+        return request.body(payload).retrieve().body(String.class);
+    }
+
+    /**
+     * 判断基础地址是否为本机回环地址（本地 Ollama 等无需密钥的 OpenAI 兼容服务）。
+     *
+     * @param baseUrl 去掉末尾斜杠后的基础地址
+     * @return 本机地址返回 true
+     */
+    static boolean isLocalEndpoint(String baseUrl) {
+        // 解析失败按远端处理，仍然要求配置密钥
+        try {
+            String host = URI.create(baseUrl).getHost();
+            // 覆盖 localhost、127.0.0.1 与 IPv6 回环（URI 对 IPv6 可能带方括号）
+            return "localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host)
+                    || "::1".equals(host) || "[::1]".equals(host);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /**
