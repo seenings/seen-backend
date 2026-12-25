@@ -166,7 +166,7 @@ Docker 线上 15:00（UTC）用户发消息 → 后端 `LocalDateTime.now()` = `
 
 **回滚方式**：`SeenTimeZoneConfigurer` 与 `seenClock` 为独立 Bean，去掉即可回到旧行为；数据源参数与编排参数可单独回退，不影响表结构。
 
-### P2 旧数据换算 🟡 本地开发库已完成（2026-12-25，清库重灌）；线上库待执行
+### P2 旧数据换算 ✅ 已完成（2026-12-25：本地开发库清库重灌 + 线上库逐表换算）
 
 #### P2.1 本地开发库：清库重灌 ✅ 已完成（2026-12-25）
 
@@ -184,7 +184,7 @@ Docker 线上 15:00（UTC）用户发消息 → 后端 `LocalDateTime.now()` = `
 
 > 注：`local-config` 与 `seen-page` 两个 profile 的 `spring.sql.init.mode` 均为 `never`，重灌必须手工导入 `sql/schema` + `sql/data`，再由应用启动时的 Flyway 补齐 `db/migration`。
 
-#### P2.2 线上 / 预发库：逐表换算 ⬜ 待执行（唯一不可逆步骤，需备份与停写窗口）
+#### P2.2 线上 / 预发库：逐表换算 ✅ 已完成（2026-12-25 22:09，全量 71 列 -8h）
 
 > **⚠️ 红线：线上 / 预发库严禁清库重灌。** 禁止执行 `DROP DATABASE`、`DROP SCHEMA`、重灌 `init.sql` / `sql/data/*.sql` 或任何等效的清库重建操作——库内含真实用户、聊天、照片、玫瑰币与协议时态数据，一旦清库不可逆。线上只允许按本节在**停写窗口内逐表、逐列换算**；P2.1 的清库重灌仅适用于无真实数据的本地开发库。
 
@@ -210,6 +210,12 @@ Docker 线上 15:00（UTC）用户发消息 → 后端 `LocalDateTime.now()` = `
 4. **校验与回滚**：对比换算前后条数、最大值/最小值、跨零点记录抽查；准备反向 SQL（`DATE_ADD(..., INTERVAL 8 HOUR)`）作为回滚脚本，与备份文件一同归档。线上可执行命令见 `seen-page/HELP.md` 第八节。
 
 5. **严禁事项**：严禁清库重灌、严禁 `TRUNCATE` / `DELETE` 全表、严禁在无备份或无停写窗口时执行换算；任何不可逆操作必须先经人工确认。
+
+**落地方式（已执行）**：换算固化为 Flyway 迁移脚本 `seen-service/src/main/resources/db/migration-p2/V2__p2_utc_legacy_data_convert.sql`，随 `seen-service` 启动自动执行一次，`flyway_schema_history` 保证幂等、重启不会重复扣减；`application.yml` 的 `flyway.locations` 已加入 `classpath:db/migration-p2`（独立目录避免 H2 单测误执行）。一键运维脚本见 `seen-page/scripts/p2-utc-convert.ps1`，操作说明见 `seen-page/HELP.md` 第八节。
+
+**执行结果（2026-12-25 22:09）**：停写 13 个 Java 服务 → 逻辑备份 `seen-page/backup/seen_before_utc_20261225.sql`（约 210 KB）+ 冷备 `backup/mysql_cold_20261225/`（约 226 MB）→ 部署含 V2 的 jar 并启动 `seen-service` → Flyway 执行 71 个业务 `datetime` 列 `DATE_SUB(..., INTERVAL 8 HOUR)`（排除 `flyway_schema_history.installed_on`），`version=2, success=1` → 抽样校验 `chat_history.send_time` 最大值 `2026-12-25 03:45:59 → 2026-12-24 19:45:59`、`user_agreement_consent.valid_from` `15:19:03 → 07:19:03`、`city/school.update_time` `09:xx → 01:xx`，各表行数不变 → 恢复全部服务。回滚可用 `DATE_ADD(..., INTERVAL 8 HOUR)` 或还原备份。
+
+> 说明：按池老师确认的口径，线上全部时间列统一强制 -8h（包括实测原已为 UTC 语义的业务列）；换算后时间语义以本次执行结果为准，后续 P1 代码与前端按 UTC 解释。
 
 ### P3 接口契约升级 ⬜ 待排期
 

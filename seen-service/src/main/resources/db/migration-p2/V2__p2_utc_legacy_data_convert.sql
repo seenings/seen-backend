@@ -1,0 +1,77 @@
+-- P2 旧数据换算：线上/预发库全部 datetime 列统一减 8 小时（北京时间语义 → UTC 语义）
+-- 由 seen-service 启动时 Flyway 自动执行，依靠 flyway_schema_history 保证只执行一次，重启不会重复扣减
+-- 执行前必须已完成逻辑备份 + 停写窗口；严禁清库重灌
+-- 排除 Flyway 自身的 flyway_schema_history.installed_on，避免迁移历史时间错乱
+-- @author 池老师
+
+UPDATE `busi` SET `busi_time` = DATE_SUB(`busi_time`, INTERVAL 8 HOUR) WHERE `busi_time` IS NOT NULL;
+UPDATE `busi_register` SET `register_time` = DATE_SUB(`register_time`, INTERVAL 8 HOUR) WHERE `register_time` IS NOT NULL;
+UPDATE `busi_register` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `chat_history` SET `send_time` = DATE_SUB(`send_time`, INTERVAL 8 HOUR) WHERE `send_time` IS NOT NULL;
+UPDATE `chat_history` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `chat_user` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `city` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `coin_account` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `coin_account_balance` SET `change_time` = DATE_SUB(`change_time`, INTERVAL 8 HOUR) WHERE `change_time` IS NOT NULL;
+UPDATE `coin_account_balance` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `coin_account_balance` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `coin_account_user` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `coin_balance` SET `transaction_time` = DATE_SUB(`transaction_time`, INTERVAL 8 HOUR) WHERE `transaction_time` IS NOT NULL;
+UPDATE `coin_book` SET `transaction_time` = DATE_SUB(`transaction_time`, INTERVAL 8 HOUR) WHERE `transaction_time` IS NOT NULL;
+UPDATE `coin_sys_account_balance` SET `change_time` = DATE_SUB(`change_time`, INTERVAL 8 HOUR) WHERE `change_time` IS NOT NULL;
+UPDATE `coin_sys_account_balance` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `coin_sys_account_balance` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `coin_trade` SET `trade_time` = DATE_SUB(`trade_time`, INTERVAL 8 HOUR) WHERE `trade_time` IS NOT NULL;
+UPDATE `coin_trade` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `coin_transfer` SET `trade_time` = DATE_SUB(`trade_time`, INTERVAL 8 HOUR) WHERE `trade_time` IS NOT NULL;
+UPDATE `coin_transfer` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `educational` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `file_content` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `focus_user` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `middle_user_recommend` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `province` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `school` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `school_graduate` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `sms_code` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `student_info` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `student_info` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `text` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `thumb_user` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `trade_and_busi` SET `trade_time` = DATE_SUB(`trade_time`, INTERVAL 8 HOUR) WHERE `trade_time` IS NOT NULL;
+UPDATE `user` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `user_agreement_consent` SET `valid_from` = DATE_SUB(`valid_from`, INTERVAL 8 HOUR) WHERE `valid_from` IS NOT NULL;
+UPDATE `user_agreement_consent` SET `valid_to` = DATE_SUB(`valid_to`, INTERVAL 8 HOUR) WHERE `valid_to` IS NOT NULL;
+UPDATE `user_agreement_consent` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `user_agreement_consent` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `user_alias_name` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `user_apply` SET `apply_time` = DATE_SUB(`apply_time`, INTERVAL 8 HOUR) WHERE `apply_time` IS NOT NULL;
+UPDATE `user_apply` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `user_apply_agree` SET `agree_time` = DATE_SUB(`agree_time`, INTERVAL 8 HOUR) WHERE `agree_time` IS NOT NULL;
+UPDATE `user_apply_agree` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `user_apply_look` SET `look_time` = DATE_SUB(`look_time`, INTERVAL 8 HOUR) WHERE `look_time` IS NOT NULL;
+UPDATE `user_apply_look` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `user_apply_refuse` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `user_apply_trade` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `user_auth` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `user_birth_place` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `user_birthday` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `user_current_residence` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `user_income` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `user_info` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `user_info` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `user_introduce` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `user_introduce` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `user_introduce_photo` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `user_main_photo` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `user_marital` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `user_sex` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `user_stature` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `user_weight` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `user_work_company` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `user_work_position` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `voice` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `work_position` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `zone` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `zone_content` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
+UPDATE `zone_content` SET `create_time` = DATE_SUB(`create_time`, INTERVAL 8 HOUR) WHERE `create_time` IS NOT NULL;
+UPDATE `zone_reply` SET `update_time` = DATE_SUB(`update_time`, INTERVAL 8 HOUR) WHERE `update_time` IS NOT NULL;
