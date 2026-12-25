@@ -186,14 +186,30 @@ Docker 线上 15:00（UTC）用户发消息 → 后端 `LocalDateTime.now()` = `
 
 #### P2.2 线上 / 预发库：逐表换算 ⬜ 待执行（唯一不可逆步骤，需备份与停写窗口）
 
-1. **先备份**：`mysqldump --single-transaction --routines --triggers --events --databases seen > seen_before_utc.sql`，并停库冷备一份数据目录。
-2. **逐列确认换算方向**（抽样对比 `SELECT col, NOW(), UTC_TIMESTAMP() FROM t ORDER BY id DESC LIMIT 5`）：
+> **⚠️ 红线：线上 / 预发库严禁清库重灌。** 禁止执行 `DROP DATABASE`、`DROP SCHEMA`、重灌 `init.sql` / `sql/data/*.sql` 或任何等效的清库重建操作——库内含真实用户、聊天、照片、玫瑰币与协议时态数据，一旦清库不可逆。线上只允许按本节在**停写窗口内逐表、逐列换算**；P2.1 的清库重灌仅适用于无真实数据的本地开发库。
+
+**执行前提**：P1 全链路（后端 + 前端同批发布、MySQL `--default-time-zone=+00:00`、JDBC UTC 参数、`-Duser.timezone=UTC`）已生效；换算脚本先在预发库或备份还原库演练并通过校验，再在线上停写窗口执行。
+
+1. **先备份**：`mysqldump --single-transaction --routines --triggers --events --set-gtid-purged=OFF --databases seen > seen_before_utc_YYYYMMDD.sql`，并停库冷备一份 MySQL 数据目录（`D:\Users\CXH\data\...\mysql`）；同时记录停写前各表行数与时间戳极值。
+
+2. **列清单 + 逐列确认换算方向**：先列出全部 `datetime` / `timestamp` 列：
+   ```sql
+   SELECT table_name, column_name, data_type, column_default
+   FROM information_schema.columns
+   WHERE table_schema = 'seen' AND data_type IN ('datetime', 'timestamp')
+   ORDER BY table_name, ordinal_position;
+   ```
+   再对每列抽样对比 `SELECT col, NOW(), UTC_TIMESTAMP() FROM t ORDER BY id DESC LIMIT 5`，按写入来源判定：
    - 由应用 `LocalDateTime.now()` 写入且当时 JVM 为北京时间的列 → `UPDATE t SET col = DATE_SUB(col, INTERVAL 8 HOUR) WHERE ...`；
    - 由容器内 JVM（UTC）写入的列 → **不换算**；
-   - 由 `CURRENT_TIMESTAMP` 写入的列 → 取决于当时的 MySQL 会话时区，先 `SELECT @@session.time_zone` 确认，再决定。
-3. **时态表**（`user_agreement_consent.valid_from/valid_to` 等）按同一规则换算，特别注意 `valid_to IS NULL` 的当前生效记录不要被误改。
-4. **校验**：对比换算前后条数、最大值/最小值、跨零点记录抽查；准备反向 SQL（`DATE_ADD(..., INTERVAL 8 HOUR)`）作为回滚脚本。
-5. 线上库严禁清库重灌（含真实用户数据）；清库重灌仅适用于无真实数据的本地开发库。
+   - 由 `CURRENT_TIMESTAMP` 写入的列 → 取决于当时的 MySQL 会话时区，先 `SELECT @@session.time_zone` 确认，再决定；
+   - 同一张表内可能存在不同来源的时间列，**禁止整表一刀切**；P1 上线后新写入的数据已是 UTC，**必须按时间分界线只换算旧数据**（如 `WHERE col < 'P1 上线时刻 UTC'`），避免把新数据多减 8 小时。
+
+3. **时态表**（`user_agreement_consent.valid_from/valid_to` 等）按同一规则换算，特别注意 `valid_to IS NULL` 的当前生效记录不要被误改；区间起止必须成对换算，防止 `[valid_from, valid_to)` 区间倒置或出现 8 小时空洞。
+
+4. **校验与回滚**：对比换算前后条数、最大值/最小值、跨零点记录抽查；准备反向 SQL（`DATE_ADD(..., INTERVAL 8 HOUR)`）作为回滚脚本，与备份文件一同归档。线上可执行命令见 `seen-page/HELP.md` 第八节。
+
+5. **严禁事项**：严禁清库重灌、严禁 `TRUNCATE` / `DELETE` 全表、严禁在无备份或无停写窗口时执行换算；任何不可逆操作必须先经人工确认。
 
 ### P3 接口契约升级 ⬜ 待排期
 
