@@ -1,6 +1,7 @@
 package io.github.seenings.time.util;
 
 import io.github.seenings.core.enumeration.ConstellationEnum;
+import io.github.seenings.time.constant.SeenTimeConstant;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -202,13 +203,17 @@ public final class DateUtil {
 
     /**
      * LocalDateTime-to-Date
+     * <p>
+     * 约定 {@link LocalDateTime} 为 UTC 墙上时间（见根目录 TIMEZONE.md），
+     * 因此固定按 UTC 解析，不再使用 {@link ZoneId#systemDefault()}，避免随服务器时区漂移。
      *
-     * @param localDateTime 1.8格式日期时间
+     * @param localDateTime 1.8格式日期时间（UTC 语义）
      * @return 1.0格式日期时间
      */
     public static Date localDateTimeToDate(LocalDateTime localDateTime) {
 
-        return Date.from(localDateTime.atZone(ZoneId.systemDefault()).toInstant());
+        // 固定按 UTC 偏移换算为绝对时刻，保证结果与 JVM 默认时区无关
+        return Date.from(localDateTime.toInstant(SeenTimeConstant.ZONE_UTC));
     }
 
     /**

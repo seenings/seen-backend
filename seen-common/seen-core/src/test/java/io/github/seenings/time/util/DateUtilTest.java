@@ -7,6 +7,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 class DateUtilTest {
 
@@ -62,6 +63,10 @@ class DateUtilTest {
 
     @Test
     void localDateTimeToDate() {
+        // LocalDateTime 约定为 UTC 墙上时间：1970-01-01T00:00 应换算为时间戳 0，与 JVM 默认时区无关
+        Assertions.assertEquals(0L, DateUtil.localDateTimeToDate(LocalDateTime.of(1970, 1, 1, 0, 0)).getTime());
+        // 2026-12-23T22:30:15Z 对应的毫秒时间戳，验证按 UTC 而非本地时区解析
+        Assertions.assertEquals(1798065015000L, DateUtil.localDateTimeToDate(LocalDateTime.of(2026, 12, 23, 22, 30, 15)).getTime());
     }
 
     @Test

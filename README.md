@@ -124,6 +124,7 @@ Maven 机制会自动继承父 POM 配置（license、developers 等），当前
 | [README.md](README.md) | 项目介绍（简体中文，本文件） |
 | [README.en.md](README.en.md) | Project introduction (English) |
 | [HELP.md](HELP.md) | 操作手册：环境配置、版本管理、Git 发布、站点文档发布、GPG 签名、原生镜像构建命令 |
+| [TIMEZONE.md](TIMEZONE.md) | 时区与全球化处理方案：现状诊断、数据建模、各层规则、分阶段迁移路线 |
 
 ---
 
