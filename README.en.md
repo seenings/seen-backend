@@ -124,6 +124,7 @@ The original package name `io.github.seenings.demo-home` was illegal and was aut
 | [README.md](README.md) | 项目介绍（简体中文） |
 | [README.en.md](README.en.md) | Project introduction (English, this file) |
 | [HELP.md](HELP.md) | Operations manual: environment setup, version management, Git release, site documentation publishing, GPG signing, native image build commands |
+| [TIMEZONE.md](TIMEZONE.md) | Time zone and globalisation scheme: current-state diagnosis, data modelling, layer rules, phased migration roadmap |
 
 ---
 
