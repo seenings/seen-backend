@@ -6,7 +6,7 @@
     <parent>
         <groupId>io.github.seenings</groupId>
         <artifactId>seen-backend</artifactId>
-        <version>0.1.110</version>
+        <version>0.1.111</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
     <artifactId>seen-service</artifactId>
@@ -29,6 +29,10 @@
             <artifactId>minio</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.mapstruct</groupId>
             <artifactId>mapstruct</artifactId>
         </dependency>
@@ -43,12 +47,6 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-flyway</artifactId>
-        </dependency>
-        <!--Flyway MySQL 数据库插件：Flyway 9+ 起各数据库支持按模块拆分，MySQLDatabaseType 仅在本模块提供（flyway-core 只内置 H2），不可删除；仅运行时通过 ServiceLoader 加载，故 scope 为 runtime-->
-        <dependency>
-            <groupId>org.flywaydb</groupId>
-            <artifactId>flyway-mysql</artifactId>
-            <scope>runtime</scope>
         </dependency>
         <!--jOOQ：持久层框架（无 codegen，Meta + DSLContext 模式）-->
         <dependency>
