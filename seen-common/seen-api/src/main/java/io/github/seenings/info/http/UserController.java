@@ -23,4 +23,10 @@ public interface UserController {
 
     @PostExchange("set")
     Long set(@RequestParam("phoneNumber") String phoneNumber);
+
+    @PostExchange("user-id-to-time-zone")
+    Map<Long, String> userIdToTimeZone(@RequestBody Set<Long> userIds);
+
+    @PostExchange("set-time-zone")
+    boolean setTimeZone(@RequestParam("userId") Long userId, @RequestParam("timeZone") String timeZone);
 }

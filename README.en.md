@@ -34,6 +34,7 @@
 2. Re-draw users randomly on the next day;
 3. Chat dialogue interpretation: only the latest 12 text messages are sent to the Volcengine Ark model, which cites classical Chinese quotations with chapter/passage sources to explain the meaning behind the conversation; for English conversations it cites classical English literature instead, with sources precise to act/scene, chapter, verse or paragraph; the itemised interpretation must cover the latest message, and if the model misses it the backend retries once with an explicit correction reminder;
 4. Interpretation privacy agreement consent: once the user accepts the Dialogue Interpretation Privacy Agreement, the consent is stored in the `user_agreement_consent` temporal table (`valid_from / valid_to` periods, append-only history for time-travel queries); when the agreement version changes the old period is closed and a new record is appended; the table is managed by a Flyway migration script (`seen-service/src/main/resources/db/migration/V1__create_user_agreement_consent.sql`), and future schema changes must add a higher-version script instead of editing a released one.
+5. Time and time zones: the database, business logic and APIs all work with UTC instants, and JSON time fields are serialised as ISO-8601 with `Z` (requests accept offset, offset-less and date-only values); each user's time-zone preference is stored in `user.time_zone` (IANA name, added by the `V3__add_user_time_zone.sql` migration) and business day boundaries are converted using the user's time zone; see [TIMEZONE.md](TIMEZONE.md).
 
 ## 4 Tech Stack and Distributed Middleware
 
@@ -44,7 +45,7 @@
 | Redis | Distributed cache | Orchestrated |
 | ZooKeeper | Distributed registry (gateway service discovery) | Orchestrated |
 | Kafka | Distributed message queue | Reserved, not yet in local orchestration |
-| Volcengine Ark model (DeepSeek-V4.1-Flash) | Dialogue interpretation with classical quotations (OpenAI-compatible `/chat/completions`) | Not orchestrated; configured via environment variables `ARK_AI_*` |
+| LLM: local Ollama (dev) / Volcengine Ark (production) | Dialogue interpretation with classical quotations (OpenAI-compatible `/chat/completions`); local development is pinned to the local Ollama through `local-config/common-chixuehui.yml`, while production points to Volcengine Ark DeepSeek-V4.1-Flash via `ARK_AI_*` environment variables | Ollama runs locally on the host and is not orchestrated |
 
 ## 5 Architecture and Storage Conventions
 

@@ -13,3 +13,4 @@ io.github.seenings.sys.config.SeenSpringAutoConfiguration
 io.github.seenings.sys.config.SeenWebMvcConfig
 io.github.seenings.sys.config.SocketAutoConfig
 io.github.seenings.sys.config.UserAutoConfig
+io.github.seenings.sys.config.SeenJacksonConfig

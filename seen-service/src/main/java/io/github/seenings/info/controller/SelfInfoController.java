@@ -48,6 +48,7 @@ import io.github.seenings.school.http.HttpSchoolService;
 import io.github.seenings.school.http.HttpStudentInfoService;
 import io.github.seenings.sys.constant.PublicConstant;
 import io.github.seenings.text.http.HttpTagService;
+import io.github.seenings.time.util.SeenTimeUtils;
 import io.github.seenings.work.http.HttpUserIncomeService;
 import io.github.seenings.work.http.HttpUserWorkService;
 
@@ -265,5 +266,38 @@ public class SelfInfoController {
 
         List<Integer> result = httpTagService.userIdToTagId(Collections.singleton(userId)).get(userId);
         return ResUtils.ok(result);
+    }
+
+    /**
+     * 查询当前用户的时区偏好（IANA 时区名；未设置返回 null，表示跟随设备时区）。
+     *
+     * @param userId 当前登录用户ID
+     * @return 用户时区偏好
+     */
+    @PostMapping("self-time-zone")
+    public R<String> selfTimeZone(@SessionAttribute Long userId) {
+        return ResUtils.ok(userController.userIdToTimeZone(Collections.singleton(userId)).get(userId));
+    }
+
+    /**
+     * 保存当前用户的时区偏好；传空字符串或 null 表示恢复为跟随设备时区。
+     * <p>
+     * 时区必须是合法 IANA 时区名（如 Asia/Shanghai、America/New_York），用于服务端按用户时区计算业务日界。
+     *
+     * @param timeZone IANA 时区名
+     * @param userId   当前登录用户ID
+     * @return 是否保存成功
+     */
+    @PostMapping("save-time-zone")
+    public R<Boolean> saveTimeZone(@RequestParam("timeZone") String timeZone, @SessionAttribute Long userId) {
+        // 拒绝非 IANA 时区名（含 +08:00 这类纯偏移），避免脏数据进入用户表
+        if (!SeenTimeUtils.isValidTimeZoneOrBlank(timeZone)) {
+            return ResUtils.error("时区不合法，请使用 IANA 时区名，如 Asia/Shanghai");
+        }
+        boolean saved = userController.setTimeZone(userId, timeZone);
+        if (!saved) {
+            return ResUtils.error("时区保存失败");
+        }
+        return ResUtils.ok(true);
     }
 }

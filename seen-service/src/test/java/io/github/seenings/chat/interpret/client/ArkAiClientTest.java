@@ -178,9 +178,21 @@ public class ArkAiClientTest {
         Assert.assertEquals(body.path("messages").path(0).path("content").asText(), "系统提示词");
         Assert.assertEquals(body.path("messages").path(1).path("role").asText(), "user");
         Assert.assertEquals(body.path("messages").path(1).path("content").asText(), "用户提示词");
-        // 默认关闭深度思考并限制输出长度，避免解读耗时过长
-        Assert.assertEquals(body.path("thinking").path("type").asText(), "disabled");
+        // 本地 Ollama 通过 reasoning_effort=none 关闭思考（thinking 字段会被忽略），并限制输出长度
+        Assert.assertEquals(body.path("reasoning_effort").asText(), "none");
+        Assert.assertFalse(body.has("thinking"));
         Assert.assertEquals(body.path("max_tokens").asInt(), 2000);
+    }
+
+    @Test
+    public void buildBodyShouldUseArkThinkingForRemoteEndpoint() {
+        // 远端火山方舟地址仍使用 thinking.type=disabled 关闭深度思考
+        ArkAiProperties properties = newProperties("test-key");
+        properties.setBaseUrl("https://ark.cn-beijing.volces.com/api/v3");
+        ArkAiClient client = new ArkAiClient(RestClient.builder().build(), properties, objectMapper);
+        // 直接检查构造出的请求体
+        Assert.assertEquals(client.buildBody("系统", "用户", true).get("thinking"), java.util.Map.of("type", "disabled"));
+        Assert.assertFalse(client.buildBody("系统", "用户", true).containsKey("reasoning_effort"));
     }
 
     @Test
@@ -199,15 +211,27 @@ public class ArkAiClientTest {
     }
 
     @Test
-    public void chatShouldThrowWhenApiKeyMissing() {
-        // 密钥为空时不应发起任何外部请求
-        ArkAiClient client = new ArkAiClient(RestClient.builder().build(), newProperties(""), objectMapper);
+    public void chatShouldThrowWhenApiKeyMissingForRemoteEndpoint() {
+        // 远端地址（火山方舟）密钥为空时不应发起任何外部请求
+        ArkAiProperties properties = newProperties("");
+        properties.setBaseUrl("https://ark.cn-beijing.volces.com/api/v3");
+        ArkAiClient client = new ArkAiClient(RestClient.builder().build(), properties, objectMapper);
         // 断言抛出明确异常
         IllegalStateException exception = Assert.expectThrows(IllegalStateException.class,
                 () -> client.chat("系统", "用户"));
         Assert.assertTrue(exception.getMessage().contains("ARK_AI_API_KEY"));
         // 模拟服务未收到任何请求
         Assert.assertNull(capturedPath.get());
+    }
+
+    @Test
+    public void chatShouldAllowLocalOllamaWithoutApiKey() {
+        // 本地回环地址（Ollama）允许不配置密钥，且不发送 Authorization 头
+        ArkAiClient client = new ArkAiClient(RestClient.builder().build(), newProperties(""), objectMapper);
+        String content = client.chat("系统", "用户");
+        Assert.assertEquals(content, "解读结果");
+        Assert.assertNull(capturedAuth.get());
+        Assert.assertEquals(capturedPath.get(), "/api/v3/chat/completions");
     }
 
     @Test

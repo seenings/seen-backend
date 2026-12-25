@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNotNull;
 import static org.testng.Assert.assertTrue;
 
@@ -50,7 +51,7 @@ public class UserJooqTest {
         connection = DriverManager.getConnection(
                 "jdbc:h2:mem:userdb;DB_CLOSE_DELAY=-1;NON_KEYWORDS=USER,YEAR,MONTH,DAY,VALUE,KEY,POSITION", "sa", "");
         dsl = DSL.using(connection, SQLDialect.H2);
-        dsl.execute("create table user (id bigint auto_increment primary key, phone varchar(20), update_time timestamp)");
+        dsl.execute("create table user (id bigint auto_increment primary key, phone varchar(20), update_time timestamp, time_zone varchar(64))");
         dsl.execute("create table user_auth (id int auto_increment primary key, user_id bigint, auth_status int, update_time timestamp)");
         dsl.execute("create table user_alias_name (id int auto_increment primary key, user_id bigint, alias_name varchar(40), update_time timestamp)");
         dsl.execute("create table user_birthday (id int auto_increment primary key, user_id bigint, year int, month int, day int, update_time timestamp)");
@@ -258,6 +259,29 @@ public class UserJooqTest {
     }
 
     /**
+     * 用户时区偏好：合法 IANA 保存/读取，非法拒绝，空白恢复跟随设备，不存在用户返回 false。
+     */
+    @Test
+    public void testTimeZone() {
+        UserPOServiceImpl svc = new UserPOServiceImpl(dsl);
+        Long id = svc.set("13800000002");
+        // 未设置时不在 Map 中返回（前端按跟随设备处理）
+        assertTrue(svc.userIdToTimeZone(Set.of(id)).isEmpty());
+        // 合法 IANA 时区保存成功
+        assertTrue(svc.setTimeZone(id, "Asia/Shanghai"));
+        assertEquals(svc.userIdToTimeZone(Set.of(id)).get(id), "Asia/Shanghai");
+        // 非法时区（纯偏移、缩写）拒绝且不覆盖原值
+        assertFalse(svc.setTimeZone(id, "+08:00"));
+        assertFalse(svc.setTimeZone(id, "CST"));
+        assertEquals(svc.userIdToTimeZone(Set.of(id)).get(id), "Asia/Shanghai");
+        // 不存在的用户保存失败
+        assertFalse(svc.setTimeZone(99999999L, "UTC"));
+        // 空白恢复跟随设备时区（存 NULL）
+        assertTrue(svc.setTimeZone(id, " "));
+        assertTrue(svc.userIdToTimeZone(Set.of(id)).isEmpty());
+    }
+
+    /**
      * 回归：MySQL 方言下 user 表自增主键必须能返回（注册/绑定手机号链路）。
      */
     @Test
@@ -266,7 +290,7 @@ public class UserJooqTest {
                 "jdbc:h2:mem:user_mysql;DB_CLOSE_DELAY=-1;MODE=MySQL;NON_KEYWORDS=USER,YEAR,MONTH,DAY,VALUE,KEY,POSITION",
                 "sa", "")) {
             DSLContext mysqlDsl = DSL.using(mysqlConn, SQLDialect.MYSQL);
-            mysqlDsl.execute("create table user (id bigint auto_increment primary key, phone varchar(20), update_time timestamp)");
+            mysqlDsl.execute("create table user (id bigint auto_increment primary key, phone varchar(20), update_time timestamp, time_zone varchar(64))");
 
             Long id = new UserPOServiceImpl(mysqlDsl).set("13900000000");
             assertNotNull(id, "MySQL 方言下 user 自增主键不能为 null");

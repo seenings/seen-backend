@@ -33,6 +33,7 @@ import io.github.seenings.info.http.HttpUserStatureService;
 import io.github.seenings.info.http.HttpUserWeightService;
 import io.github.seenings.info.http.HttpUserWorkPositionService;
 import io.github.seenings.info.http.HttpWorkPositionService;
+import io.github.seenings.info.http.UserController;
 import io.github.seenings.info.model.BasicInfo;
 import io.github.seenings.info.model.PersonIntroduce;
 import io.github.seenings.info.model.UserInfo;
@@ -88,6 +89,11 @@ public class InfoServiceImpl  implements InfoService {
     private HttpUserMainPhotoService httpUserMainPhotoService;
 
     /**
+     * 用户主表接口（读取用户时区偏好等）
+     */
+    private UserController userController;
+
+    /**
      * 根据用户ID获取用户信息
      *
      * @param userIds 用户ID
@@ -101,13 +107,15 @@ public class InfoServiceImpl  implements InfoService {
         Map<Long, Integer> userIdPhotoIdMap = httpUserMainPhotoService.userIdPhotoId(userIds);
         Map<Long, Integer> userIdToSexMap = httpUserSexService.userIdToSex(userIds);
         Map<Long, String> userIdToAliasNameMap = httpUserAliasNameService.userIdToAliasName(userIds);
+        // 用户时区偏好（globalization）：未设置时区返回空 Map，前端按跟随设备处理
+        Map<Long, String> userIdToTimeZoneMap = userController.userIdToTimeZone(userIds);
         if (userIdToSexMap == null) {
             String msg = String.format("用户不存在{}，用户ID：%s。", userIds);
             log.error("{}", msg);
             return null;
         }
         return userIds.stream().parallel().map(userId -> {
-            UserInfo userInfo = new UserInfo(userId, Optional.ofNullable(userIdToAliasNameMap).map(n -> n.get(userId)).orElse(null), Optional.of(userIdToSexMap).map(n -> n.get(userId)).map(UserEnumUtils::indexToSexEnum).orElse(null), Optional.ofNullable(userIdPhotoIdMap).map(n -> n.get(userId)).orElse(null));
+            UserInfo userInfo = new UserInfo(userId, Optional.ofNullable(userIdToAliasNameMap).map(n -> n.get(userId)).orElse(null), Optional.of(userIdToSexMap).map(n -> n.get(userId)).map(UserEnumUtils::indexToSexEnum).orElse(null), Optional.ofNullable(userIdPhotoIdMap).map(n -> n.get(userId)).orElse(null), Optional.ofNullable(userIdToTimeZoneMap).map(n -> n.get(userId)).orElse(null));
             return Pair.of(userId, userInfo);
         }).collect(Collectors.toMap(Pair::getKey, Pair::getValue, (o1, o2) -> o2));
     }

@@ -81,7 +81,8 @@ public class VoiceLoginInfoJooqTest {
         // InfoServiceImpl 构造参数较多，仅本用例涉及的 dslContext 需要真实值
         infoService = new InfoServiceImpl(dsl,
                 null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null,
+                null);
     }
 
     @AfterClass(alwaysRun = true)
