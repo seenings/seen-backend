@@ -166,16 +166,34 @@ Docker 线上 15:00（UTC）用户发消息 → 后端 `LocalDateTime.now()` = `
 
 **回滚方式**：`SeenTimeZoneConfigurer` 与 `seenClock` 为独立 Bean，去掉即可回到旧行为；数据源参数与编排参数可单独回退，不影响表结构。
 
-### P2 旧数据换算 ⬜ 待执行（唯一不可逆步骤，需备份与停写窗口）
+### P2 旧数据换算 🟡 本地开发库已完成（2026-12-25，清库重灌）；线上库待执行
 
-1. **先备份**：`mysqldump --single-transaction --routines --triggers seen > seen_before_utc.sql`，并停库冷备一份数据目录。
+#### P2.1 本地开发库：清库重灌 ✅ 已完成（2026-12-25）
+
+本地开发库历史数据混着「宿主机北京时间」与「容器 UTC」两种语义，无法可靠逐列反推来源，按低风险原则**清库重灌**（不跑换算脚本，旧数据靠备份留档）：
+
+| 步骤 | 执行内容 | 结果 |
+|---|---|---|
+| 1 备份 | `mysqldump --single-transaction --routines --triggers --events --set-gtid-purged=OFF --databases seen` → `local-config/backup/seen_before_utc_20261225.sql` | 约 260 KB 留档，含清库前 61 表 / 13 用户全量数据 |
+| 2 种子字面量换算 | `sql/data/` 中静态时间字面量统一 -8h：`province.sql`（34 处，`2021-05-23 09:51:04` → `01:51:04`）、`city.sql`（345 处）、`school.sql`（2335 处）、`work_position.sql`（10 处，`2023-01-22 11:42:57` → `03:42:57`）；`account.sql` 用 `CURRENT_TIMESTAMP` / `now()`，由 UTC 会话自动写 UTC，无需改 | 重灌后种子时间全部为 UTC 语义 |
+| 3 清库重灌 | `drop database seen` → 导入 `sql/schema/init.sql`（56 张表）→ 依次导入 `province / city / school / tag / tag_parent / work_position / account`（`--default-character-set=utf8mb4` 防中文乱码） | 用户/测试数据清空，仅保留基础数据 |
+| 4 Flyway 重建 | 按 `application.yml` 同参数执行：`baseline-on-migrate=true`、`baseline-version=0`、`validate-on-migrate=true` → `baseline 0` + `V1__create_user_agreement_consent.sql` | `flyway_schema_history` 2 条记录 `success=1`，库内共 58 表（56 + V1 表 + 历史表） |
+| 5 校验 | `SELECT NOW(), UTC_TIMESTAMP()` 均为 `2026-12-25 04:45:24`；`coin_account.create_time = 2026-12-25 04:44:39`（即北京时间 12:44:39）；`school.update_time = 2021-05-23 01:43:54` | 通过 |
+
+重灌后基础数据量：`province` 34、`city` 345、`school` 2335（旧库仅 1766，顺带补齐种子新增学校）、`tag` 15、`tag_parent` 5、`work_position` 10、`coin_account` 8、`coin_sys_account_balance` 4。可复制的完整命令见 `local-config/HELP.md` 第六节。
+
+> 注：`local-config` 与 `seen-page` 两个 profile 的 `spring.sql.init.mode` 均为 `never`，重灌必须手工导入 `sql/schema` + `sql/data`，再由应用启动时的 Flyway 补齐 `db/migration`。
+
+#### P2.2 线上 / 预发库：逐表换算 ⬜ 待执行（唯一不可逆步骤，需备份与停写窗口）
+
+1. **先备份**：`mysqldump --single-transaction --routines --triggers --events --databases seen > seen_before_utc.sql`，并停库冷备一份数据目录。
 2. **逐列确认换算方向**（抽样对比 `SELECT col, NOW(), UTC_TIMESTAMP() FROM t ORDER BY id DESC LIMIT 5`）：
    - 由应用 `LocalDateTime.now()` 写入且当时 JVM 为北京时间的列 → `UPDATE t SET col = DATE_SUB(col, INTERVAL 8 HOUR) WHERE ...`；
    - 由容器内 JVM（UTC）写入的列 → **不换算**；
-   - 由 `CURRENT_TIMESTAMP` 写入的列 → 取决于 MySQL 会话时区，先 `SELECT @@session.time_zone` 确认，再决定。
+   - 由 `CURRENT_TIMESTAMP` 写入的列 → 取决于当时的 MySQL 会话时区，先 `SELECT @@session.time_zone` 确认，再决定。
 3. **时态表**（`user_agreement_consent.valid_from/valid_to` 等）按同一规则换算，特别注意 `valid_to IS NULL` 的当前生效记录不要被误改。
-4. **校验**：对比换算前后条数、最大值/最小值、跨零点记录抽查；准备反向 SQL 作为回滚脚本。
-5. **本地开发库**：本地数据为北京时间语义，建议清库重灌而非执行换算脚本。
+4. **校验**：对比换算前后条数、最大值/最小值、跨零点记录抽查；准备反向 SQL（`DATE_ADD(..., INTERVAL 8 HOUR)`）作为回滚脚本。
+5. 线上库严禁清库重灌（含真实用户数据）；清库重灌仅适用于无真实数据的本地开发库。
 
 ### P3 接口契约升级 ⬜ 待排期
 
