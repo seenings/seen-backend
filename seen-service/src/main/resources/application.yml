@@ -12,6 +12,8 @@ spring:
         - classpath*:sql/schema/*.sql
   # Flyway 数据库迁移：表结构脚本在 db/migration，P2 旧数据换算脚本单独放 db/migration-p2，避免 H2 单测误执行
   # 已有库首次启动时以版本 0 建基线后再执行 V1；V2 随 seen-service 启动自动执行一次，保证换算幂等
+  # 本地 chixuehui profile 在 local-config/common-chixuehui.yml 覆盖 locations 为仅 db/migration：
+  # 本地库已在 P2.1 清库重灌为 UTC 语义，不执行线上/预发专属的 V2 旧数据换算
   flyway:
     enabled: true
     locations: classpath:db/migration,classpath:db/migration-p2
