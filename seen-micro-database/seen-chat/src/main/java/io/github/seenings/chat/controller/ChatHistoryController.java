@@ -67,7 +67,9 @@ public class ChatHistoryController implements HttpChatHistoryService {
 
     @Override
     public Map<Long, ChatContentAndTime> userIdToChatContentAndTime(@RequestBody Set<Long> userIds, @RequestParam("toUserId") Long toUserId) {
-        Map<Long, List<Integer>> fromUserIdToChatHistoryIdMap = userIds.stream().parallel().map(fromUserId -> Pair.of(fromUserId, chatHistoryService.fromUserIdToId(fromUserId, toUserId, 1, 1))).collect(Collectors.toMap(Pair::getKey, Pair::getValue));
+        Map<Long, List<Integer>> fromUserIdToChatHistoryIdMap = userIds.stream().parallel().map(fromUserId ->
+                        Pair.of(fromUserId, chatHistoryService.fromUserIdToId(fromUserId, toUserId, 1, 1)))
+                .collect(Collectors.toMap(Pair::getKey, Pair::getValue));
         Set<Integer> ids = fromUserIdToChatHistoryIdMap.values().stream().parallel().flatMap(Collection::stream).collect(Collectors.toSet());
         Map<Integer, ChatContentAndTime> idToChatContentAndTimeMap = chatHistoryService.idToChatContentAndTime(ids);
         return userIds.stream().parallel().map(n -> {
@@ -77,7 +79,7 @@ public class ChatHistoryController implements HttpChatHistoryService {
                 ChatContentAndTime chatContentAndTime = idToChatContentAndTimeMap.get(id);
                 return Pair.of(n, chatContentAndTime);
             } else {
-                String msg = String.format("聊天记录条数不对，个数：%s。", CollUtil.size(resultChatHistoryIds));
+                String msg = "对方未做回应。";
                 log.error(msg);
                 return null;
             }
