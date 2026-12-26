@@ -20,13 +20,13 @@ spring:
     baseline-on-migrate: true
     baseline-version: 0
     validate-on-migrate: true
-# 火山方舟大模型配置：密钥等取值来自环境变量 ARK_AI_*（本地见 D:\Users\CXH\data\secret\.env.secret.txt）
+# 大模型配置（OpenAI 兼容端点，默认走本机 Ollama；保留 ARK_AI_* 环境变量名兼容旧部署，线上见 D:\Users\CXH\data\secret\.env.secret.txt）
 seen:
   ark-ai:
     api-key: ${ARK_AI_API_KEY_SEENING:}
-    base-url: ${ARK_AI_BASE_URL:https://ark.cn-beijing.volces.com/api/v3}
-    model: ${ARK_AI_MODEL:deepseek-v4-1-flash-economy-261214}
-    name: ${ARK_AI_NAME:火山方舟 · DeepSeek-V4.1-Flash}
+    base-url: ${ARK_AI_BASE_URL:http://localhost:11434/v1}
+    model: ${ARK_AI_MODEL:qwen3.5:0.8b}
+    name: ${ARK_AI_NAME:Ollama · qwen3.5:0.8b}
 ---
 spring:
   config:
