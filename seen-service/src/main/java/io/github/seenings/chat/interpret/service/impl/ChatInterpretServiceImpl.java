@@ -143,7 +143,6 @@ public class ChatInterpretServiceImpl implements ChatInterpretService {
         // 模型可能只挑了较早的句子：items 非空却没有覆盖最新一条时，带上明确要求重新生成一次
         if (!items.isEmpty() && !coversLatestLine(items, latestLine)) {
             // 记录缺失最新消息，便于观察模型输出质量
-            log.info("对话解读结果未覆盖最新消息，触发一次重试：{}", truncate(latestLine.content(), 50));
             // 在原始提示词基础上追加强调最新消息的纠正说明
             String correctedPrompt = buildLatestLineReminder(userPrompt, latestLine, english);
             try {

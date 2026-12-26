@@ -11,7 +11,6 @@ import org.springframework.stereotype.Service;
 
 import io.github.seenings.file.service.ImageCompressService;
 
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * ImageCompressServiceImpl
@@ -19,7 +18,6 @@ import lombok.extern.slf4j.Slf4j;
  * @author chixuehui
  * @since 2023-12-10
  */
-@Slf4j
 @Service
 public class ImageCompressServiceImpl implements ImageCompressService {
 
@@ -46,7 +44,6 @@ public class ImageCompressServiceImpl implements ImageCompressService {
         // 将原始图片绘制到目标图片上，实现压缩
         boolean drawImage = compressedImage.getGraphics().drawImage(bufferedImage, 0, 0, width, height, null);
         if (drawImage) {
-            log.info("重新绘图成功,宽度:{},高度:{}", width, height);
             // 写库
             return ImageIO.write(compressedImage, "jpg", outputStream);
         } else {

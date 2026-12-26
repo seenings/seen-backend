@@ -7,7 +7,6 @@ import io.github.seenings.file.service.FilePOService;
 import io.github.seenings.sys.util.ListUtils;
 import io.github.seenings.sys.util.ToEnumerationUtil;
 import lombok.AllArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.Record;
@@ -27,7 +26,6 @@ import static org.jooq.impl.DSL.table;
  */
 @AllArgsConstructor
 @Repository
-@Slf4j
 public class FilePOServiceImpl implements FilePOService {
     /**
      * 数据表元数据
@@ -89,7 +87,6 @@ public class FilePOServiceImpl implements FilePOService {
                 .returningResult(Meta.ID)
                 .fetchOptional().map(r -> r.get(Meta.ID)).orElse(null);
         po.setId(id);
-        log.info("entity:{}", po);
         return id;
     }
 }

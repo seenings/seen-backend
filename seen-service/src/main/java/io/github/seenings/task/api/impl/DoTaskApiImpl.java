@@ -3,13 +3,11 @@ package io.github.seenings.task.api.impl;
 import io.github.seenings.task.api.DoTaskApi;
 import io.github.seenings.task.service.DoTaskToCoinService;
 import lombok.AllArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 做任务
  */
-@Slf4j
 @RestController
 @AllArgsConstructor
 public class DoTaskApiImpl implements DoTaskApi {
@@ -27,7 +25,6 @@ public class DoTaskApiImpl implements DoTaskApi {
      */
     @Override
     public void doTaskGetCoin(Long userId, Long busiId, Long coinAmount) {
-        log.info("用户{}做任务{}获取币{}", userId, busiId, coinAmount);
         doTaskToCoinService.doTask(userId, busiId, coinAmount);
     }
 }

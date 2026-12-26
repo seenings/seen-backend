@@ -49,7 +49,6 @@ public class TokenInterceptor implements HandlerInterceptor {
                 if (userIdBySession == null) {
                     return new AuthResult();
                 } else {
-                    log.info("用户认证成功，用户ID：{}。", userIdBySession);
                     return new AuthResult().setAuth(true).setUserId(userIdBySession);
                 }
             } catch (Exception e) {

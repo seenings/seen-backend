@@ -37,17 +37,14 @@ public class TwoChatSseController {
      */
     @GetMapping(value = "receive", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter receive(@SessionAttribute Long userId) {
-        log.info("开启接收消息会话，用户ID：{}", userId);
         SseEmitter sseEmitter = new SseEmitter();
         AtomicBoolean running = new AtomicBoolean(true);
 
         // 回调：客户端断开 / 超时 / 异常，停止循环
         sseEmitter.onCompletion(() -> {
-            log.info("sse 客户端断开, userId:{}", userId);
             running.set(false);
         });
         sseEmitter.onTimeout(() -> {
-            log.info("sse 客户端超时, userId:{}", userId);
             running.set(false);
             sseEmitter.complete();
         });
@@ -64,7 +61,6 @@ public class TwoChatSseController {
                     if (historyId == null) {
                         continue;
                     }
-                    log.info("接收消息，用户ID：{}，聊天记录ID：{}", userId, historyId);
                     sseEmitter.send(SseEmitter.event().data(historyId));
                 }
             } catch (InterruptedException e) {

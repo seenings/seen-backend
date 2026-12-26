@@ -5,9 +5,7 @@ import io.github.seenings.address.service.CityService;
 import io.github.seenings.address.service.ProvinceService;
 import io.github.seenings.common.model.CascaderString;
 import io.github.seenings.core.util.CollUtil;
-import io.github.seenings.sys.constant.SeenConstant;
 import lombok.AllArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -16,7 +14,6 @@ import java.util.stream.Collectors;
 /**
  * 省份
  */
-@Slf4j
 @RestController
 @AllArgsConstructor
 public class ProvinceController implements HttpProvinceService {
@@ -106,7 +103,6 @@ public class ProvinceController implements HttpProvinceService {
     @Override
     public Map<String, String> locationToProvinceCode(Set<String> locations) {
 
-        log.info("【{}】，所在地：{}", SeenConstant.SYSTEM_NAME, locations);
         Map<String, String> cityNameToProvinceCode = cityService.cityNameToProvinceCode(locations);
         Map<String, String> provinceNameToProvinceCode = provinceService.provinceNameToProvinceCode(locations);
 

@@ -201,7 +201,6 @@ public class SelfInfoController {
 
     @PostMapping("check-self")
     public R<Boolean> checkSelf(@RequestParam Long pageUserId, @SessionAttribute Long userId) {
-        log.info("页面ID：{}，认证ID：{}", pageUserId, userId);
         // 非法页面用户ID返回业务错误，避免前端 NaN 触发参数绑定 400
         if (pageUserId == null || pageUserId <= 0) {
             return ResUtils.error("用户不存在");
