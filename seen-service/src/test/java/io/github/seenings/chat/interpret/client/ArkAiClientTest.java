@@ -186,13 +186,31 @@ public class ArkAiClientTest {
 
     @Test
     public void buildBodyShouldUseArkThinkingForRemoteEndpoint() {
-        // 远端火山方舟地址仍使用 thinking.type=disabled 关闭深度思考
+        // 兼容远端火山方舟地址：仍使用 thinking.type=disabled 关闭深度思考
         ArkAiProperties properties = newProperties("test-key");
         properties.setBaseUrl("https://ark.cn-beijing.volces.com/api/v3");
         ArkAiClient client = new ArkAiClient(RestClient.builder().build(), properties, objectMapper);
         // 直接检查构造出的请求体
         Assert.assertEquals(client.buildBody("系统", "用户", true).get("thinking"), java.util.Map.of("type", "disabled"));
         Assert.assertFalse(client.buildBody("系统", "用户", true).containsKey("reasoning_effort"));
+    }
+
+    @Test
+    public void ollamaDockerServiceHostShouldBeTreatedAsLocalKeylessEndpoint() {
+        // 线上容器通过 shared 网络服务名 ollama 访问 Ollama
+        Assert.assertTrue(ArkAiClient.isLocalEndpoint("http://ollama:11434/v1"));
+        // 远端地址仍判定为非本地
+        Assert.assertFalse(ArkAiClient.isLocalEndpoint("https://ark.cn-beijing.volces.com/api/v3"));
+        // 构造配置：服务名 + 空密钥，装配请求体时应走 Ollama 的 reasoning_effort=none
+        ArkAiProperties properties = new ArkAiProperties();
+        properties.setApiKey("");
+        properties.setBaseUrl("http://ollama:11434/v1");
+        properties.setModel("qwen3.5:0.8b");
+        properties.setName("Ollama · qwen3.5:0.8b");
+        ArkAiClient client = new ArkAiClient(RestClient.builder().build(), properties, objectMapper);
+        // 仅校验请求体，不真正发起 DNS 请求
+        Assert.assertEquals(client.buildBody("系统", "用户", true).get("reasoning_effort"), "none");
+        Assert.assertFalse(client.buildBody("系统", "用户", true).containsKey("thinking"));
     }
 
     @Test

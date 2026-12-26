@@ -17,7 +17,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.seenings.chat.interpret.config.ArkAiProperties;
 
 /**
- * 火山方舟（OpenAI 兼容协议）大模型客户端。
+ * 大模型客户端（OpenAI 兼容协议：默认 Ollama，兼容火山方舟）。
  * 只负责一次非流式对话请求：发送 system + user 两条消息，返回模型文本内容。
  *
  * @author 池老师
@@ -136,14 +136,14 @@ public class ArkAiClient {
     }
 
     /**
-     * 解析并规范化大模型基础地址：去掉末尾斜杠，未配置时回退到火山方舟默认地址。
+     * 解析并规范化大模型基础地址：去掉末尾斜杠，未配置时回退到本机 Ollama 默认地址。
      *
      * @return 基础地址
      */
     private String resolveBaseUrl() {
         return StringUtils.hasText(properties.getBaseUrl())
                 ? properties.getBaseUrl().replaceAll("/+$", "")
-                : "https://ark.cn-beijing.volces.com/api/v3";
+                : "http://localhost:11434/v1";
     }
 
     /**
@@ -184,9 +184,9 @@ public class ArkAiClient {
         // 解析失败按远端处理，仍然要求配置密钥
         try {
             String host = URI.create(baseUrl).getHost();
-            // 覆盖 localhost、127.0.0.1 与 IPv6 回环（URI 对 IPv6 可能带方括号）
+            // 覆盖 localhost、127.0.0.1、IPv6 回环，以及同 Docker 网络内的 Ollama 服务名（http://ollama:11434/v1）
             return "localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host)
-                    || "::1".equals(host) || "[::1]".equals(host);
+                    || "::1".equals(host) || "[::1]".equals(host) || "ollama".equalsIgnoreCase(host);
         } catch (Exception e) {
             return false;
         }
