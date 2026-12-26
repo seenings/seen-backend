@@ -35,7 +35,7 @@
         <dependency>
             <groupId>org.testng</groupId>
             <artifactId>testng</artifactId>
-            <version>7.11.0</version>
+            <version>7.13.0</version>
             <scope>test</scope>
         </dependency>
         <!--JUnit5 单元测试（部分模块保留 contextLoads 测试）-->
