@@ -1,7 +1,6 @@
 package io.github.seenings.photo.http;
 
 import io.github.seenings.file.model.StorageTypeAndPath;
-import io.github.seenings.sys.constant.PublicConstant;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.service.annotation.HttpExchange;
@@ -31,10 +30,9 @@ public interface HttpPhotoService {
     Map<Integer, String> photoIdToPhotoUrl(@RequestBody Set<Integer> photoIds);
 
     /**
-     * 根据照片ID获取长照片路径（含路径头)
-     * @see PublicConstant#PHOTO_VERSION
+     * 根据照片ID获取照片资源读取接口地址
      * @param photoIds 照片ID
-     * @return 照片ID对应照片路径
+     * @return 照片ID对应资源读取接口地址
      */
     @PostExchange("photo-id-to-long-photo-url")
     Map<Integer, String> photoIdToLongPhotoUrl(@RequestBody Set<Integer> photoIds);

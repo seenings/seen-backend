@@ -38,22 +38,6 @@ public class PublicConstant {
      * 权限url开头
      */
     public static final String REST = SEEN + "/rest-v1/";
-    /**
-     * 照片url没有seen开头
-     */
-    public static final String PHOTO_NO_HEADER_VERSION = "/photo-v1/";
-    /**
-     * 语音url没有seen开头
-     */
-    public static final String VOICE_NO_HEADER_VERSION = "/voice-v1/";
-    /**
-     * 照片url开头
-     */
-    public static final String PHOTO_VERSION = SEEN + PHOTO_NO_HEADER_VERSION;
-    /**
-     * 语音url开头
-     */
-    public static final String VOICE_VERSION = SEEN + VOICE_NO_HEADER_VERSION;
 
     private PublicConstant() {
     }

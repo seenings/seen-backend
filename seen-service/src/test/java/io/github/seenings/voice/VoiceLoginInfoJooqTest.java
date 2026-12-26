@@ -64,9 +64,11 @@ public class VoiceLoginInfoJooqTest {
                 "jdbc:h2:mem:voicedb;DB_CLOSE_DELAY=-1;MODE=MySQL", "sa", "");
         dsl = DSL.using(connection, SQLDialect.H2);
 
-        dsl.execute("create table voice (id int auto_increment primary key, path varchar(400) not null, "
+        dsl.execute("create table voice (id int auto_increment primary key, file_id int, path varchar(400), "
                 + "deleted tinyint default 0 not null, update_time timestamp default current_timestamp not null, "
                 + "update_user int default 8888 not null)");
+        dsl.execute("create table file (id int auto_increment primary key, storage_type int not null, "
+                + "path varchar(2000) not null, name varchar(2000) not null)");
         dsl.execute("create table sms_code (id int auto_increment primary key, phone varchar(20) not null, "
                 + "sms_id int not null, sms_code int not null, "
                 + "update_time timestamp default current_timestamp not null, update_user int default 8888 not null)");
@@ -121,7 +123,9 @@ public class VoiceLoginInfoJooqTest {
 
         Map<Integer, String> urls = voiceService.voiceIdToUrl(Set.of(id1));
         assertNotNull(urls.get(id1));
-        assertTrue(urls.get(id1).endsWith("/voice/b.mp3"));
+        // 本地路径映射 URL 已移除，统一返回文件内容读取接口地址
+        assertTrue(urls.get(id1).startsWith("/seen/rest-v1/file/file-content/voice-id-to-resources?voiceId="));
+        assertTrue(urls.get(id1).endsWith(String.valueOf(id1)));
     }
 
     /**
@@ -141,7 +145,7 @@ public class VoiceLoginInfoJooqTest {
         try (Connection mysqlConn = DriverManager.getConnection(
                 "jdbc:h2:mem:voice_mysql;DB_CLOSE_DELAY=-1;MODE=MySQL", "sa", "")) {
             DSLContext mysqlDsl = DSL.using(mysqlConn, SQLDialect.MYSQL);
-            mysqlDsl.execute("create table voice (id int auto_increment primary key, path varchar(400) not null, "
+            mysqlDsl.execute("create table voice (id int auto_increment primary key, file_id int, path varchar(400), "
                     + "deleted tinyint default 0 not null, "
                     + "update_time timestamp default current_timestamp not null, "
                     + "update_user int default 8888 not null)");
@@ -180,6 +184,36 @@ public class VoiceLoginInfoJooqTest {
         assertEquals(voiceController.get(id).getData().getDeleted(), Integer.valueOf(1), "删除应置 deleted=1");
 
         assertNull(voiceController.get(999999).getData());
+    }
+
+    /**
+     * 语音：参考照片模式写入 file 表与 voice.file_id，并解析出 MINIO 存储信息。
+     */
+    @Test
+    public void testVoiceFileStorageLikePhoto() {
+        Integer fileId = voiceService.setFile(io.github.seenings.file.enumeration.StorageType.MINIO,
+                "20261226-123456-0001-record.webm", "record.webm");
+        assertNotNull(fileId, "file 记录必须返回自增主键");
+        Integer voiceId = voiceService.setFileId(fileId, "20261226-123456-0001-record.webm");
+        assertNotNull(voiceId, "voice 记录必须返回自增主键");
+
+        Map<Integer, io.github.seenings.file.model.StorageTypeAndPath> map =
+                voiceService.voiceIdToStorageTypeAndPath(Set.of(voiceId));
+        assertNotNull(map.get(voiceId));
+        assertEquals(io.github.seenings.file.enumeration.StorageType.MINIO, map.get(voiceId).storageType());
+        assertEquals("20261226-123456-0001-record.webm", map.get(voiceId).path());
+    }
+
+    /**
+     * 语音：历史本地 path 记录在无 file_id 时仍解析为 LOCAL 存储信息。
+     */
+    @Test
+    public void testVoiceLegacyLocalPathFallback() {
+        Integer id = voiceService.setPath("/legacy/a.webm", 1L);
+        Map<Integer, io.github.seenings.file.model.StorageTypeAndPath> map =
+                voiceService.voiceIdToStorageTypeAndPath(Set.of(id));
+        assertEquals(io.github.seenings.file.enumeration.StorageType.LOCAL, map.get(id).storageType());
+        assertEquals("/legacy/a.webm", map.get(id).path());
     }
 
     /**

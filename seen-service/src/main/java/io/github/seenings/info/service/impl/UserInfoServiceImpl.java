@@ -1,6 +1,5 @@
 package io.github.seenings.info.service.impl;
 
-import cn.hutool.core.util.StrUtil;
 import io.github.seenings.address.http.HttpCityService;
 import io.github.seenings.address.http.HttpProvinceService;
 import io.github.seenings.core.util.StrUtils;
@@ -86,7 +85,6 @@ public class UserInfoServiceImpl implements UserInfoService {
     public Map<Long, UserMainInfo> userIdToUserMainInfo(Set<Long> userIds) {
         Map<Long, Integer> userIdPhotoIdMap = httpUserMainPhotoService.userIdPhotoId(userIds);
 
-        Map<Integer, String> photoIdToPhotoUrlMap = httpPhotoService.photoIdToPhotoUrl(new HashSet<>(userIdPhotoIdMap.values()));
         Map<Long, Integer> userIdToUserAuthMap = httpUserAuthService.userIdToUserAuth(userIds);
         Map<Long, String> userIdToAliasNameMap = httpUserAliasNameService.userIdToAliasName(userIds);
         Map<Long, Integer> userIdToCurrentResidenceProvinceIdMap = httpUserCurrentResidenceService.userIdToProvinceId(userIds);
@@ -123,8 +121,9 @@ public class UserInfoServiceImpl implements UserInfoService {
             Integer educationalId = userIdToEducationalMap.get(userId);
             Education education = SchoolEnumUtils.indexToEducationEnum(educationalId);
             Integer photoId = userIdPhotoIdMap.get(userId);
-            String shortPhotoUrl = photoIdToPhotoUrlMap.get(photoId);
-            String photoUrl = StrUtil.isBlank(shortPhotoUrl) ? null : PublicConstant.PHOTO_VERSION + shortPhotoUrl;
+            // 头像地址统一指向文件内容读取接口，不再拼接本地路径静态 URL
+            String photoUrl = photoId == null ? null
+                    : PublicConstant.REST + "file/file-content/photo-id-to-resources?photoId=" + photoId;
             return UserInfoConverter.INSTANCE.convert(userId, photoId, photoUrl, userAuth, userIdToAliasNameMap.get(userId), currentProvinceName, currentCityName, birthProvinceName, birthCityName, userIdToYearMap.get(userId), userIdToWeightKgMap.get(userId), userIdToStatureCmMap.get(userId), education.getIndex(), positionName);
         }, (o1, o2) -> o2));
     }

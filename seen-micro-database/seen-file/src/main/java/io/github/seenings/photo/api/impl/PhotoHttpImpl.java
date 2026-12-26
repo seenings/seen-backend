@@ -55,21 +55,22 @@ public class PhotoHttpImpl implements HttpPhotoService {
     }
 
     /**
-     * 根据照片ID获取长照片路径（含路径头)
+     * 根据照片ID获取照片资源读取接口地址（不再返回本地静态路径映射）
      *
      * @param photoIds 照片ID
-     * @return 照片ID对应照片路径
-     * @see PublicConstant#PHOTO_VERSION
+     * @return 照片ID对应资源读取接口地址
      */
     @Override
     @PostMapping("photo-id-to-long-photo-url")
     public Map<Integer, String> photoIdToLongPhotoUrl(@RequestBody Set<Integer> photoIds) {
         Map<Integer, String> photoIdToPhotoUrlMap = photoDoService.photoIdToPhotoUrl(photoIds);
+        // 仅对存在照片文件记录的ID返回统一的文件内容读取接口地址
         return photoIdToPhotoUrlMap.entrySet().stream().parallel().map(n -> {
             if (n.getValue() == null) {
                 return null;
             }
-            return Map.entry(n.getKey(), PublicConstant.PHOTO_VERSION + n.getValue());
+            return Map.entry(n.getKey(),
+                    PublicConstant.REST + "file/file-content/photo-id-to-resources?photoId=" + n.getKey());
         }).filter(Objects::nonNull).collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
