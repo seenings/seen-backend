@@ -86,7 +86,6 @@ public class ChatUserController {
         ResultPage<ChatUser> chatUsers = httpChatUserService.page(userId, current, size);
         Set<Long> userIds = chatUsers.getPageList().stream().parallel().map(ChatUser::friendUserId)
                 .collect(Collectors.toSet());
-        log.info("用户ID：{}。", userIds);
         Map<Long, UserChatInfo> userIdToUserChatInfoMap = infoService.userIdToUserChatInfo(userIds, userId);
 
         List<UserChatInfo> collect = chatUsers.getPageList().stream().map(n -> {
