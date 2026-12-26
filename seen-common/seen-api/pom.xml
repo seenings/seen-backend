@@ -11,7 +11,7 @@
     </parent>
     <artifactId>seen-api</artifactId>
     <name>seen-api</name>
-    <description>接口包</description>
+    <description>API package</description>
     <dependencies>
         <!--引入工具包-->
         <dependency>
