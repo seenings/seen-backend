@@ -65,8 +65,9 @@
 
 ### 5.4 文件存储规则
 
-1. 照片 ID 与文件 ID 保持一一对应；
-2. 照片上传支持分片上传：不显式配置 `spring.servlet.multipart`，沿用 Spring Boot 默认上限（单文件 1MB）；`/seen/rest-v1/photo/photo/upload` 保留整文件直传（仅用于不超过 1MB 的小文件与旧版客户端），前端对超过 1MB 的文件调用 `/seen/rest-v1/photo/photo/chunk/init` → `chunk/upload` → `chunk/merge` 三步完成上传，分片大小收敛在 256KB~1MB（默认 512KB，单个分片请求始终不超过默认 multipart 上限）；分片暂存于照片目录同级 `.photo-chunk/`，合并校验大小一致后上传 MinIO 并写入照片记录，成功后清理分片，超过 24 小时未完成的会话在下次初始化时自动清理；超过默认上限的整文件请求由全局异常处理返回「文件过大，请使用分片上传」。
+1. 照片 ID 与文件 ID 保持一一对应；录音上传采用与照片一致的存储模式，通过 `voice.file_id` 关联 `file` 表，`file` 表统一记录存储类型（MinIO）、对象路径与文件名（`V4__voice_file_minio.sql` 迁移新增 `file_id`）；
+2. 图片与录音统一存入 MinIO（图片桶 `seen-photo`、语音桶 `seen-voice`），读取统一通过 `/seen/rest-v1/file/file-content/photo-id-to-resources` 与 `/seen/rest-v1/file/file-content/voice-id-to-resources` 资源接口按流输出并走令牌校验；不再提供本地目录映射为 URL 的静态访问模式（已移除 `/seen/photo-v1/`、`/seen/voice-v1/` 映射）；
+3. 照片上传支持分片上传：不显式配置 `spring.servlet.multipart`，沿用 Spring Boot 默认上限（单文件 1MB）；`/seen/rest-v1/photo/photo/upload` 保留整文件直传（仅用于不超过 1MB 的小文件与旧版客户端），前端对超过 1MB 的文件调用 `/seen/rest-v1/photo/photo/chunk/init` → `chunk/upload` → `chunk/merge` 三步完成上传，分片大小收敛在 256KB~1MB（默认 512KB，单个分片请求始终不超过默认 multipart 上限）；分片暂存于照片目录同级 `.photo-chunk/`，合并校验大小一致后上传 MinIO 并写入照片记录，成功后清理分片，超过 24 小时未完成的会话在下次初始化时自动清理；超过默认上限的整文件请求由全局异常处理返回「文件过大，请使用分片上传」。
 
 ### 5.5 分布式中间件部署规范
 

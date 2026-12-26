@@ -5,7 +5,10 @@ import java.time.Duration;
 import java.util.Set;
 
 import io.github.seenings.file.model.StorageTypeAndPath;
+import io.github.seenings.file.model.VoiceResource;
 import io.github.seenings.file.service.PhotoResourceService;
+import io.github.seenings.file.service.VoiceResourceService;
+import org.springframework.http.MediaType;
 import org.springframework.core.io.AbstractResource;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.InputStreamResource;
@@ -43,6 +46,11 @@ public class FileContentController {
     private PhotoResourceService photoResourceService;
 
     /**
+     * 语音资源
+     */
+    private VoiceResourceService voiceResourceService;
+
+    /**
      * 根据照片ID获取资源,缓存
      *
      * @param photoId 照片ID
@@ -59,6 +67,57 @@ public class FileContentController {
     }
 
 
+
+    /**
+     * 根据语音ID获取录音文件流（参考照片资源接口，从 MinIO 读取）
+     *
+     * @param voiceId 语音ID
+     * @return 录音文件流
+     */
+    @GetMapping("voice-id-to-resources")
+    public ResponseEntity<InputStreamResource> voiceIdToResources(@RequestParam Integer voiceId) {
+        VoiceResource voiceResource = voiceResourceService.voiceIdToResource(voiceId);
+        if (voiceResource == null || voiceResource.inputStream() == null) {
+            return ResponseEntity.notFound().build();
+        }
+        // 按录音文件名扩展名返回音频 Content-Type，供前端正确构造可播放的 File
+        MediaType mediaType = resolveAudioMediaType(voiceResource.fileName());
+        ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(30L)));
+        if (mediaType != null) {
+            builder.contentType(mediaType);
+        }
+        return builder.body(new InputStreamResource(voiceResource.inputStream()));
+    }
+
+    /**
+     * 根据录音文件名扩展名推断音频 Content-Type。
+     *
+     * @param fileName 文件名
+     * @return 音频 MediaType；未知扩展名返回 null
+     */
+    private static MediaType resolveAudioMediaType(String fileName) {
+        if (fileName == null) {
+            return null;
+        }
+        String lower = fileName.toLowerCase();
+        if (lower.endsWith(".webm")) {
+            return MediaType.parseMediaType("audio/webm");
+        }
+        if (lower.endsWith(".m4a") || lower.endsWith(".mp4") || lower.endsWith(".aac")) {
+            return MediaType.parseMediaType("audio/mp4");
+        }
+        if (lower.endsWith(".ogg") || lower.endsWith(".opus")) {
+            return MediaType.parseMediaType("audio/ogg");
+        }
+        if (lower.endsWith(".mp3")) {
+            return MediaType.parseMediaType("audio/mpeg");
+        }
+        if (lower.endsWith(".wav")) {
+            return MediaType.parseMediaType("audio/wav");
+        }
+        return null;
+    }
 
     /**
      * 根据照片ID获取文件流

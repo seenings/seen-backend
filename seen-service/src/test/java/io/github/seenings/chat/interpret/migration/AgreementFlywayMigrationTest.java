@@ -34,6 +34,8 @@ public class AgreementFlywayMigrationTest {
         try (Connection connection = DriverManager.getConnection(url, "sa", "");
              Statement statement = connection.createStatement()) {
             statement.execute("create table `user` (id bigint auto_increment primary key, phone varchar(20))");
+            // V4 需在已有 voice 表上新增 file_id 列
+            statement.execute("create table `voice` (id int auto_increment primary key, path varchar(400) not null)");
         }
         // 执行 Flyway 迁移
         Flyway flyway = Flyway.configure()
@@ -44,14 +46,14 @@ public class AgreementFlywayMigrationTest {
                 .load();
         // 执行迁移并确保无失败
         flyway.migrate();
-        // 检查迁移历史中 V3 脚本为当前最新且成功应用
+        // 检查迁移历史中 V4 脚本为当前最新且成功应用
         MigrationInfo current = flyway.info().current();
         // 最新迁移不能为空
         Assertions.assertNotNull(current);
-        // 版本号应为 V3
-        Assertions.assertEquals(current.getVersion().getVersion(), "3");
+        // 版本号应为 V4
+        Assertions.assertEquals(current.getVersion().getVersion(), "4");
         // 脚本名应与迁移文件一致
-        Assertions.assertEquals(current.getScript(), "V3__add_user_time_zone.sql");
+        Assertions.assertEquals(current.getScript(), "V4__voice_file_minio.sql");
         // 迁移状态应为成功
         Assertions.assertEquals(current.getState().name(), "SUCCESS");
         // 查询表字段，确认与设计结构一致
@@ -88,6 +90,14 @@ public class AgreementFlywayMigrationTest {
                              + "where lower(table_name) = 'user' and lower(column_name) = 'time_zone'")) {
             Assertions.assertTrue(rs.next(), "user 表必须包含 time_zone 列");
         }
+        // 验证 V4 已为 voice 表新增 file_id 列（语音文件对象存储管理）
+        try (Connection connection = DriverManager.getConnection(url, "sa", "");
+             Statement statement = connection.createStatement();
+             ResultSet rs = statement.executeQuery(
+                     "select lower(column_name) from information_schema.columns "
+                             + "where lower(table_name) = 'voice' and lower(column_name) = 'file_id'")) {
+            Assertions.assertTrue(rs.next(), "voice 表必须包含 file_id 列");
+        }
     }
 
     /**
@@ -101,6 +111,8 @@ public class AgreementFlywayMigrationTest {
         try (Connection connection = DriverManager.getConnection(url, "sa", "");
              Statement statement = connection.createStatement()) {
             statement.execute("create table `user` (id bigint auto_increment primary key, phone varchar(20))");
+            // V4 需在已有 voice 表上新增 file_id 列
+            statement.execute("create table `voice` (id int auto_increment primary key, path varchar(400) not null)");
         }
         // 第一次执行迁移
         Flyway flyway = Flyway.configure()

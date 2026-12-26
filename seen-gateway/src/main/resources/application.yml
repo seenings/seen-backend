@@ -11,8 +11,6 @@ spring:
                 - args:
                     key0: /seen/public-v1/**
                     key1: /seen/rest-v1/**
-                    key2: /seen/photo-v1/**
-                    key3: /seen/voice-v1/**
                   name: Path
               uri: lb://seen-service
             - id: seen-socket

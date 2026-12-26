@@ -11,8 +11,10 @@ import org.springframework.http.ResponseEntity;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import io.github.seenings.file.model.VoiceResource;
 import io.github.seenings.file.service.ImageCompressService;
 import io.github.seenings.file.service.PhotoResourceService;
+import io.github.seenings.file.service.VoiceResourceService;
 
 /**
  * 图片内容接口单元测试：验证缺失照片返回 404 而非 500，以及压缩成功/失败兜底行为。
@@ -31,7 +33,7 @@ public class FileContentControllerTest {
     @Test
     public void shouldReturnNotFoundWhenPhotoMissing() {
         // 资源服务返回 null 模拟照片记录或文件缺失
-        FileContentController controller = new FileContentController(null, (in, out) -> false, id -> null);
+        FileContentController controller = new FileContentController(null, (in, out) -> false, id -> null, null);
         // 调用原图接口
         ResponseEntity<?> response = controller.photoIdToResources(1);
         // 断言返回 404 而不是 500
@@ -44,7 +46,7 @@ public class FileContentControllerTest {
     @Test
     public void shouldReturnNotFoundWhenCompressPhotoMissing() {
         // 资源服务返回 null 模拟照片缺失
-        FileContentController controller = new FileContentController(null, (in, out) -> false, id -> null);
+        FileContentController controller = new FileContentController(null, (in, out) -> false, id -> null, null);
         // 调用压缩图接口
         ResponseEntity<?> response = controller.photoIdToResourcesByCompress(1);
         // 断言返回 404
@@ -64,7 +66,7 @@ public class FileContentControllerTest {
             out.write(IMAGE_BYTES);
             return true;
         };
-        FileContentController controller = new FileContentController(null, compressService, resourceService);
+        FileContentController controller = new FileContentController(null, compressService, resourceService, null);
         // 调用压缩图接口
         ResponseEntity<?> response = controller.photoIdToResourcesByCompress(1);
         // 断言返回成功
@@ -83,7 +85,7 @@ public class FileContentControllerTest {
                 ? new ByteArrayInputStream(IMAGE_BYTES)
                 : null;
         // 压缩器固定返回失败
-        FileContentController controller = new FileContentController(null, (in, out) -> false, resourceService);
+        FileContentController controller = new FileContentController(null, (in, out) -> false, resourceService, null);
         // 调用压缩图接口
         ResponseEntity<?> response = controller.photoIdToResourcesByCompress(1);
         // 断言返回 404
@@ -98,7 +100,7 @@ public class FileContentControllerTest {
         // 资源服务持续返回可读流
         PhotoResourceService resourceService = id -> new ByteArrayInputStream(IMAGE_BYTES);
         // 压缩器固定返回失败
-        FileContentController controller = new FileContentController(null, (in, out) -> false, resourceService);
+        FileContentController controller = new FileContentController(null, (in, out) -> false, resourceService, null);
         // 调用压缩图接口
         ResponseEntity<?> response = controller.photoIdToResourcesByCompress(1);
         // 断言兜底返回原图
@@ -117,10 +119,41 @@ public class FileContentControllerTest {
         ImageCompressService compressService = (in, out) -> {
             throw new IOException("broken image");
         };
-        FileContentController controller = new FileContentController(null, compressService, resourceService);
+        FileContentController controller = new FileContentController(null, compressService, resourceService, null);
         // 调用压缩图接口
         ResponseEntity<?> response = controller.photoIdToResourcesByCompress(1);
         // 断言返回 204
         Assertions.assertEquals(response.getStatusCode(), HttpStatus.NO_CONTENT);
+    }
+
+    /**
+     * 语音资源不存在时读取接口应返回 404。
+     */
+    @Test
+    public void shouldReturnNotFoundWhenVoiceMissing() {
+        // 语音资源服务返回 null 模拟记录或 MinIO 对象缺失
+        VoiceResourceService voiceResourceService = voiceId -> null;
+        FileContentController controller = new FileContentController(null, (in, out) -> false, id -> null, voiceResourceService);
+        // 断言返回 404 而不是 500
+        ResponseEntity<?> response = controller.voiceIdToResources(1);
+        Assertions.assertEquals(response.getStatusCode(), HttpStatus.NOT_FOUND);
+    }
+
+    /**
+     * 语音资源存在时应返回 200，并按 webm 扩展名设置 audio/webm 类型。
+     */
+    @Test
+    public void shouldReturnVoiceStreamWithAudioContentType() {
+        // 语音资源服务返回固定字节流与文件名
+        byte[] voiceBytes = "fake-voice-bytes".getBytes(StandardCharsets.UTF_8);
+        VoiceResourceService voiceResourceService = voiceId -> new VoiceResource(new ByteArrayInputStream(voiceBytes), "20261226-record.webm");
+        FileContentController controller = new FileContentController(null, (in, out) -> false, id -> null, voiceResourceService);
+        // 调用语音资源接口
+        ResponseEntity<?> response = controller.voiceIdToResources(1);
+        // 断言状态、内容类型与响应体
+        Assertions.assertEquals(response.getStatusCode(), HttpStatus.OK);
+        Assertions.assertNotNull(response.getHeaders().getContentType());
+        Assertions.assertEquals("audio/webm", response.getHeaders().getContentType().toString());
+        Assertions.assertNotNull(response.getBody());
     }
 }

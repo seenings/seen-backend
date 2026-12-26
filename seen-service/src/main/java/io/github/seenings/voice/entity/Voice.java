@@ -21,6 +21,10 @@ import java.time.LocalDateTime;
 public class Voice implements Serializable {
 
     private Integer id;
+    /**
+     * 文件ID（对应 file.id）
+     */
+    private Integer fileId;
     private String path;
     private Integer deleted;
     private LocalDateTime updateTime;
