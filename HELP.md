@@ -66,6 +66,8 @@ cd ~\IdeaProjects\seenings\seen-backend;
 
 ## 二、版本管理
 
+依赖与插件版本（TestNG、surefire、poi、hutool 等）统一定义在根 `pom.xml` 的 `<properties>` 与 `dependencyManagement` / `pluginManagement`，各子模块只引用属性，不单独写版本号。
+
 在项目根目录执行以下命令，将所有 Maven 模块统一更新为环境变量中的版本号：
 
 ```powershell
