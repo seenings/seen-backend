@@ -1,5 +1,6 @@
 package io.github.seenings.chat.interpret.service.impl;
 
+import org.junit.jupiter.api.TestInstance;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.time.Clock;
@@ -13,11 +14,11 @@ import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
-import org.testng.Assert;
-import org.testng.annotations.AfterClass;
-import org.testng.annotations.BeforeClass;
-import org.testng.annotations.BeforeMethod;
-import org.testng.annotations.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import io.github.seenings.chat.interpret.service.InterpretAgreementService;
 
@@ -26,6 +27,7 @@ import io.github.seenings.chat.interpret.service.InterpretAgreementService;
  *
  * @author 池老师
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class InterpretAgreementServiceImplTest {
 
     /**
@@ -48,7 +50,7 @@ public class InterpretAgreementServiceImplTest {
      *
      * @throws Exception 初始化失败
      */
-    @BeforeClass
+    @BeforeAll
     public void setUp() throws Exception {
         // H2 内存库地址：使用 MySQL 兼容模式，贴近生产 MySQL 语法
         String url = "jdbc:h2:mem:agreementdb;DB_CLOSE_DELAY=-1;MODE=MySQL";
@@ -75,7 +77,7 @@ public class InterpretAgreementServiceImplTest {
     /**
      * 每个用例前清空测试表，保证用例相互独立。
      */
-    @BeforeMethod
+    @BeforeEach
     public void cleanTable() {
         // 清空表数据
         dsl.execute("delete from user_agreement_consent");
@@ -89,7 +91,7 @@ public class InterpretAgreementServiceImplTest {
      *
      * @throws Exception 关闭失败
      */
-    @AfterClass(alwaysRun = true)
+    @AfterAll
     public void tearDown() throws Exception {
         // 释放数据库连接
         if (connection != null) {
@@ -105,9 +107,9 @@ public class InterpretAgreementServiceImplTest {
         // 用户 1001 同意当前版本
         boolean result = service.agree(1001L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION);
         // 返回成功
-        Assert.assertTrue(result);
+        Assertions.assertTrue(result);
         // 当前状态为已同意
-        Assert.assertTrue(service.hasAgreed(1001L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
+        Assertions.assertTrue(service.hasAgreed(1001L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
         // 数据库中存在一条有效记录，valid_to 为空表示当前生效
         Record row = dsl.select(InterpretAgreementServiceImpl.Meta.AGREEMENT_CODE,
                         InterpretAgreementServiceImpl.Meta.AGREEMENT_VERSION,
@@ -117,17 +119,17 @@ public class InterpretAgreementServiceImplTest {
                 .where(InterpretAgreementServiceImpl.Meta.USER_ID.eq(1001L))
                 .fetchOne();
         // 记录应存在
-        Assert.assertNotNull(row);
+        Assertions.assertNotNull(row);
         // 协议编码正确
-        Assert.assertEquals(row.get(InterpretAgreementServiceImpl.Meta.AGREEMENT_CODE),
+        Assertions.assertEquals(row.get(InterpretAgreementServiceImpl.Meta.AGREEMENT_CODE),
                 InterpretAgreementService.AGREEMENT_CODE);
         // 版本正确
-        Assert.assertEquals(row.get(InterpretAgreementServiceImpl.Meta.AGREEMENT_VERSION),
+        Assertions.assertEquals(row.get(InterpretAgreementServiceImpl.Meta.AGREEMENT_VERSION),
                 InterpretAgreementService.CURRENT_AGREEMENT_VERSION);
         // 同意标记为 1
-        Assert.assertEquals(row.get(InterpretAgreementServiceImpl.Meta.AGREED), Integer.valueOf(1));
+        Assertions.assertEquals(row.get(InterpretAgreementServiceImpl.Meta.AGREED), Integer.valueOf(1));
         // 失效时间为空，表示当前有效
-        Assert.assertNull(row.get(InterpretAgreementServiceImpl.Meta.VALID_TO));
+        Assertions.assertNull(row.get(InterpretAgreementServiceImpl.Meta.VALID_TO));
     }
 
     /**
@@ -136,12 +138,12 @@ public class InterpretAgreementServiceImplTest {
     @Test
     public void agreeSameVersionShouldBeIdempotent() {
         // 连续同意两次同版本
-        Assert.assertTrue(service.agree(1002L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
-        Assert.assertTrue(service.agree(1002L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
+        Assertions.assertTrue(service.agree(1002L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
+        Assertions.assertTrue(service.agree(1002L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
         // 记录数仍为 1
         int count = dsl.fetchCount(DSL.table("user_agreement_consent"), DSL.field("user_id").eq(1002L));
         // 断言不重复写入
-        Assert.assertEquals(count, 1);
+        Assertions.assertEquals(count, 1);
     }
 
     /**
@@ -158,22 +160,22 @@ public class InterpretAgreementServiceImplTest {
                         + "values (?, ?, ?, 1, ?, null, ?)",
                 1003L, InterpretAgreementService.AGREEMENT_CODE, "0.9", yesterday, yesterday);
         // 当前同意新版本 1.0
-        Assert.assertTrue(service.agree(1003L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
+        Assertions.assertTrue(service.agree(1003L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
         // 旧版本当前已失效
-        Assert.assertFalse(service.hasAgreed(1003L, "0.9"));
+        Assertions.assertFalse(service.hasAgreed(1003L, "0.9"));
         // 新版本当前有效
-        Assert.assertTrue(service.hasAgreed(1003L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
+        Assertions.assertTrue(service.hasAgreed(1003L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
         // 时间回溯：昨天时旧版本有效（查询昨天与今天之间的时刻）
-        Assert.assertTrue(service.hasAgreedAt(1003L, "0.9", yesterday.plusHours(1)));
+        Assertions.assertTrue(service.hasAgreedAt(1003L, "0.9", yesterday.plusHours(1)));
         // 时间回溯：昨天之前没有同意记录
-        Assert.assertFalse(service.hasAgreedAt(1003L, "0.9", yesterday.minusSeconds(1)));
+        Assertions.assertFalse(service.hasAgreedAt(1003L, "0.9", yesterday.minusSeconds(1)));
         // 时间回溯：昨天时新版本尚未生效
-        Assert.assertFalse(service.hasAgreedAt(1003L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION,
+        Assertions.assertFalse(service.hasAgreedAt(1003L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION,
                 yesterday.plusHours(1)));
         // 历史记录完整保留两条（旧记录被关闭但未删除，新记录生效）
         int count = dsl.fetchCount(DSL.table("user_agreement_consent"), DSL.field("user_id").eq(1003L));
         // 断言历史数量
-        Assert.assertEquals(count, 2);
+        Assertions.assertEquals(count, 2);
         // 旧记录的 valid_to 已被设置为非空
         LocalDateTime oldValidTo = dsl.select(InterpretAgreementServiceImpl.Meta.VALID_TO)
                 .from(InterpretAgreementServiceImpl.Meta.TABLE_NAME)
@@ -181,7 +183,7 @@ public class InterpretAgreementServiceImplTest {
                 .and(InterpretAgreementServiceImpl.Meta.AGREEMENT_VERSION.eq("0.9"))
                 .fetchOne(InterpretAgreementServiceImpl.Meta.VALID_TO);
         // 旧区间终点应存在
-        Assert.assertNotNull(oldValidTo);
+        Assertions.assertNotNull(oldValidTo);
     }
 
     /**
@@ -190,9 +192,9 @@ public class InterpretAgreementServiceImplTest {
     @Test
     public void agreeShouldIsolateUsers() {
         // 仅用户 1004 同意
-        Assert.assertTrue(service.agree(1004L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
+        Assertions.assertTrue(service.agree(1004L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
         // 其他用户仍为未同意
-        Assert.assertFalse(service.hasAgreed(1005L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
+        Assertions.assertFalse(service.hasAgreed(1005L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
     }
 
     /**
@@ -201,16 +203,16 @@ public class InterpretAgreementServiceImplTest {
     @Test
     public void agreeShouldRejectInvalidVersion() {
         // 空版本被拒绝
-        Assert.assertThrows(IllegalArgumentException.class, () -> service.agree(1006L, " "));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> service.agree(1006L, " "));
         // 非当前版本被拒绝
-        Assert.assertThrows(IllegalArgumentException.class, () -> service.agree(1006L, "9.9"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> service.agree(1006L, "9.9"));
         // 未登录用户被拒绝
-        Assert.assertThrows(IllegalArgumentException.class,
+        Assertions.assertThrows(IllegalArgumentException.class,
                 () -> service.agree(null, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
         // 非法请求不应写入任何记录
         int count = dsl.fetchCount(DSL.table("user_agreement_consent"), DSL.field("user_id").eq(1006L));
         // 断言无数据
-        Assert.assertEquals(count, 0);
+        Assertions.assertEquals(count, 0);
     }
 
     /**
@@ -219,20 +221,20 @@ public class InterpretAgreementServiceImplTest {
     @Test
     public void agreeShouldStoreUtcTimeRegardlessOfClockZone() {
         // 同意当前版本
-        Assert.assertTrue(service.agree(1007L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
+        Assertions.assertTrue(service.agree(1007L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
         // 读取写入的区间起点
         LocalDateTime validFrom = dsl.select(InterpretAgreementServiceImpl.Meta.VALID_FROM)
                 .from(InterpretAgreementServiceImpl.Meta.TABLE_NAME)
                 .where(InterpretAgreementServiceImpl.Meta.USER_ID.eq(1007L))
                 .fetchOne(InterpretAgreementServiceImpl.Meta.VALID_FROM);
         // 固定时钟瞬时为 2026-12-23T22:30:15Z，UTC 墙上时间应为 22:30:15 而不是上海时间次日 06:30:15
-        Assert.assertEquals(validFrom, LocalDateTime.of(2026, 12, 23, 22, 30, 15));
+        Assertions.assertEquals(validFrom, LocalDateTime.of(2026, 12, 23, 22, 30, 15));
         // 当前时刻（固定时钟）应命中当前生效记录
-        Assert.assertTrue(service.hasAgreed(1007L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
+        Assertions.assertTrue(service.hasAgreed(1007L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION));
         // 早于 valid_from 1 秒时尚未生效
-        Assert.assertFalse(service.hasAgreedAt(1007L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION,
+        Assertions.assertFalse(service.hasAgreedAt(1007L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION,
                 validFrom.minusSeconds(1)));
         // 恰好等于 valid_from 时生效（时态区间左闭）
-        Assert.assertTrue(service.hasAgreedAt(1007L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION, validFrom));
+        Assertions.assertTrue(service.hasAgreedAt(1007L, InterpretAgreementService.CURRENT_AGREEMENT_VERSION, validFrom));
     }
 }

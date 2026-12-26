@@ -1,13 +1,14 @@
 package io.github.seenings.address.service.impl;
 
+import org.junit.jupiter.api.TestInstance;
 import io.github.seenings.address.service.CityService;
 import io.github.seenings.address.service.ProvinceService;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
-import org.testng.annotations.AfterClass;
-import org.testng.annotations.BeforeClass;
-import org.testng.annotations.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -15,19 +16,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static org.testng.Assert.assertEquals;
-import static org.testng.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 验证 City / Province 持久化层已切换到 jOOQ，且查询逻辑与迁移前一致。
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class CityAndProvinceJooqTest {
     private Connection connection;
     private DSLContext dsl;
     private CityService cityService;
     private ProvinceService provinceService;
 
-    @BeforeClass
+    @BeforeAll
     public void setUp() throws Exception {
         connection = DriverManager.getConnection("jdbc:h2:mem:citydb;DB_CLOSE_DELAY=-1", "sa", "");
         dsl = DSL.using(connection, SQLDialect.H2);
@@ -41,7 +43,7 @@ public class CityAndProvinceJooqTest {
         provinceService = new ProvincePOServiceImpl(dsl);
     }
 
-    @AfterClass
+    @AfterAll
     public void tearDown() throws Exception {
         if (connection != null) {
             connection.close();

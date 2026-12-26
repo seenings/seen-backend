@@ -1,5 +1,6 @@
 package io.github.seenings.chat.interpret.migration;
 
+import org.junit.jupiter.api.TestInstance;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -9,14 +10,15 @@ import java.util.Set;
 
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
-import org.testng.Assert;
-import org.testng.annotations.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * Flyway 迁移脚本校验：在 H2（MySQL 兼容模式）执行 db/migration，确认协议同意时态表结构完整且迁移记录成功。
  *
  * @author 池老师
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class AgreementFlywayMigrationTest {
 
     /**
@@ -45,13 +47,13 @@ public class AgreementFlywayMigrationTest {
         // 检查迁移历史中 V3 脚本为当前最新且成功应用
         MigrationInfo current = flyway.info().current();
         // 最新迁移不能为空
-        Assert.assertNotNull(current);
+        Assertions.assertNotNull(current);
         // 版本号应为 V3
-        Assert.assertEquals(current.getVersion().getVersion(), "3");
+        Assertions.assertEquals(current.getVersion().getVersion(), "3");
         // 脚本名应与迁移文件一致
-        Assert.assertEquals(current.getScript(), "V3__add_user_time_zone.sql");
+        Assertions.assertEquals(current.getScript(), "V3__add_user_time_zone.sql");
         // 迁移状态应为成功
-        Assert.assertEquals(current.getState().name(), "SUCCESS");
+        Assertions.assertEquals(current.getState().name(), "SUCCESS");
         // 查询表字段，确认与设计结构一致
         Set<String> columns = new HashSet<>();
         // 打开连接读取 information_schema
@@ -67,24 +69,24 @@ public class AgreementFlywayMigrationTest {
             }
         }
         // 必须包含时态区间起点字段
-        Assert.assertTrue(columns.contains("valid_from"));
+        Assertions.assertTrue(columns.contains("valid_from"));
         // 必须包含时态区间终点字段
-        Assert.assertTrue(columns.contains("valid_to"));
+        Assertions.assertTrue(columns.contains("valid_to"));
         // 必须包含协议编码字段
-        Assert.assertTrue(columns.contains("agreement_code"));
+        Assertions.assertTrue(columns.contains("agreement_code"));
         // 必须包含协议版本字段
-        Assert.assertTrue(columns.contains("agreement_version"));
+        Assertions.assertTrue(columns.contains("agreement_version"));
         // 必须包含同意标记字段
-        Assert.assertTrue(columns.contains("agreed"));
+        Assertions.assertTrue(columns.contains("agreed"));
         // 字段总数应为 9 个
-        Assert.assertEquals(columns.size(), 9);
+        Assertions.assertEquals(columns.size(), 9);
         // 验证 V3 已为 user 表新增 time_zone 列（全球化用户时区偏好）
         try (Connection connection = DriverManager.getConnection(url, "sa", "");
              Statement statement = connection.createStatement();
              ResultSet rs = statement.executeQuery(
                      "select lower(column_name) from information_schema.columns "
                              + "where lower(table_name) = 'user' and lower(column_name) = 'time_zone'")) {
-            Assert.assertTrue(rs.next(), "user 表必须包含 time_zone 列");
+            Assertions.assertTrue(rs.next(), "user 表必须包含 time_zone 列");
         }
     }
 
@@ -110,6 +112,6 @@ public class AgreementFlywayMigrationTest {
         // 执行迁移
         flyway.migrate();
         // 第二次执行迁移，返回已应用脚本数为 0
-        Assert.assertEquals(flyway.migrate().migrationsExecuted, 0);
+        Assertions.assertEquals(flyway.migrate().migrationsExecuted, 0);
     }
 }

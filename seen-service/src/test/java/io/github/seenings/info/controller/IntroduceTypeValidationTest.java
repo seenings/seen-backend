@@ -1,5 +1,7 @@
 package io.github.seenings.info.controller;
 
+import org.junit.jupiter.api.TestInstance;
+import java.util.stream.Stream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.util.Arrays;
@@ -9,9 +11,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.testng.Assert;
-import org.testng.annotations.DataProvider;
-import org.testng.annotations.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.api.Test;
 
 import io.github.seenings.chat.model.UserChatInfo;
 import io.github.seenings.common.model.R;
@@ -28,6 +32,7 @@ import io.github.seenings.info.service.InfoService;
  *
  * @author 池老师
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class IntroduceTypeValidationTest {
 
     /**
@@ -35,16 +40,15 @@ public class IntroduceTypeValidationTest {
      *
      * @return 非法介绍类型集合
      */
-    @DataProvider(name = "nullElementIndexes")
-    public Object[][] nullElementIndexes() {
+    static Stream<Arguments> nullElementIndexes() {
         // 完全由 null 组成的集合
         Set<Integer> onlyNull = new HashSet<>(Collections.singletonList((Integer) null));
         // 合法值与 null 混合的集合
         Set<Integer> mixed = new HashSet<>(Arrays.asList(0, null));
-        return new Object[][]{
-                {onlyNull},
-                {mixed}
-        };
+        return Stream.of(
+                Arguments.of(onlyNull),
+                Arguments.of(mixed)
+        );
     }
 
     /**
@@ -52,13 +56,12 @@ public class IntroduceTypeValidationTest {
      *
      * @return 非法索引集合
      */
-    @DataProvider(name = "unknownIndexes")
-    public Object[][] unknownIndexes() {
-        return new Object[][]{
-                {Set.of(7)},
-                {Set.of(-1)},
-                {Set.of(0, 99)}
-        };
+    static Stream<Arguments> unknownIndexes() {
+        return Stream.of(
+                Arguments.of(Set.of(7)),
+                Arguments.of(Set.of(-1)),
+                Arguments.of(Set.of(0, 99))
+        );
     }
 
     /**
@@ -67,16 +70,17 @@ public class IntroduceTypeValidationTest {
      * @param indexes 含 null 的集合
      * @throws Exception 反射构造控制器失败
      */
-    @Test(dataProvider = "nullElementIndexes")
+    @ParameterizedTest
+    @MethodSource("nullElementIndexes")
     public void shouldReturnEmptyErrorWhenIndexesContainNull(Set<Integer> indexes) throws Exception {
         // 不注入下游依赖：若未拦截 null，将触发空指针或下游 500
         InfoController controller = newController(InfoController.class);
         // 调用被测接口
         R<Map<Integer, PersonIntroduce>> result = controller.introduceTypeIndexToPersonIntroduce(indexes, 10000010L);
         // 断言返回业务错误码与明确提示
-        Assert.assertEquals(result.getCode(), StatusCode.ERROR.getCode());
-        Assert.assertEquals(result.getMsg(), "介绍类型不能为空");
-        Assert.assertNull(result.getData());
+        Assertions.assertEquals(result.getCode(), StatusCode.ERROR.getCode());
+        Assertions.assertEquals(result.getMsg(), "介绍类型不能为空");
+        Assertions.assertNull(result.getData());
     }
 
     /**
@@ -91,8 +95,8 @@ public class IntroduceTypeValidationTest {
         // 直接传入 null 请求体
         R<Map<Integer, PersonIntroduce>> result = controller.introduceTypeIndexToPersonIntroduce(null, 10000010L);
         // 断言返回业务错误
-        Assert.assertEquals(result.getCode(), StatusCode.ERROR.getCode());
-        Assert.assertEquals(result.getMsg(), "介绍类型不能为空");
+        Assertions.assertEquals(result.getCode(), StatusCode.ERROR.getCode());
+        Assertions.assertEquals(result.getMsg(), "介绍类型不能为空");
     }
 
     /**
@@ -101,16 +105,17 @@ public class IntroduceTypeValidationTest {
      * @param indexes 未定义索引集合
      * @throws Exception 反射构造控制器失败
      */
-    @Test(dataProvider = "unknownIndexes")
+    @ParameterizedTest
+    @MethodSource("unknownIndexes")
     public void shouldReturnErrorWhenIndexesAreUnknown(Set<Integer> indexes) throws Exception {
         // 不注入下游依赖：非法索引应在进下游前被拦截
         InfoController controller = newController(InfoController.class);
         // 调用被测接口
         R<Map<Integer, PersonIntroduce>> result = controller.introduceTypeIndexToPersonIntroduce(indexes, 10000010L);
         // 断言返回业务错误与提示
-        Assert.assertEquals(result.getCode(), StatusCode.ERROR.getCode());
-        Assert.assertEquals(result.getMsg(), "介绍类型不合法");
-        Assert.assertNull(result.getData());
+        Assertions.assertEquals(result.getCode(), StatusCode.ERROR.getCode());
+        Assertions.assertEquals(result.getMsg(), "介绍类型不合法");
+        Assertions.assertNull(result.getData());
     }
 
     /**
@@ -125,9 +130,9 @@ public class IntroduceTypeValidationTest {
         // 调用空集合
         R<Map<Integer, PersonIntroduce>> result = controller.introduceTypeIndexToPersonIntroduce(Collections.emptySet(), 10000010L);
         // 断言成功且数据为空
-        Assert.assertEquals(result.getCode(), StatusCode.SUCCESS.getCode());
-        Assert.assertNotNull(result.getData());
-        Assert.assertTrue(result.getData().isEmpty());
+        Assertions.assertEquals(result.getCode(), StatusCode.SUCCESS.getCode());
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertTrue(result.getData().isEmpty());
     }
 
     /**
@@ -147,12 +152,12 @@ public class IntroduceTypeValidationTest {
         // 调用被测接口
         R<Map<Integer, PersonIntroduce>> result = controller.introduceTypeIndexToPersonIntroduce(indexes, 10000010L);
         // 断言成功并透传了相同的索引集合
-        Assert.assertEquals(result.getCode(), StatusCode.SUCCESS.getCode());
-        Assert.assertEquals(stub.receivedIndexes, indexes);
+        Assertions.assertEquals(result.getCode(), StatusCode.SUCCESS.getCode());
+        Assertions.assertEquals(stub.receivedIndexes, indexes);
         // 断言返回桩服务构造的介绍数据
-        Assert.assertNotNull(result.getData());
-        Assert.assertEquals(result.getData().size(), 1);
-        Assert.assertEquals(result.getData().get(0).introduceTitle(), "主页");
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertEquals(result.getData().size(), 1);
+        Assertions.assertEquals(result.getData().get(0).introduceTitle(), "主页");
     }
 
     /**

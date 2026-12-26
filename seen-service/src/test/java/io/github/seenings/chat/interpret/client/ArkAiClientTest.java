@@ -1,5 +1,6 @@
 package io.github.seenings.chat.interpret.client;
 
+import org.junit.jupiter.api.TestInstance;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -10,11 +11,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.springframework.web.client.RestClient;
-import org.testng.Assert;
-import org.testng.annotations.AfterClass;
-import org.testng.annotations.BeforeClass;
-import org.testng.annotations.BeforeMethod;
-import org.testng.annotations.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -27,6 +28,7 @@ import io.github.seenings.chat.interpret.config.ArkAiProperties;
  *
  * @author 池老师
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class ArkAiClientTest {
 
     /**
@@ -84,7 +86,7 @@ public class ArkAiClientTest {
      *
      * @throws IOException 启动失败
      */
-    @BeforeClass
+    @BeforeAll
     public void startServer() throws IOException {
         // 绑定随机端口，避免与其他测试冲突
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -117,7 +119,7 @@ public class ArkAiClientTest {
     /**
      * 停止模拟服务。
      */
-    @AfterClass(alwaysRun = true)
+    @AfterAll
     public void stopServer() {
         // 关闭服务释放端口
         if (server != null) {
@@ -128,7 +130,7 @@ public class ArkAiClientTest {
     /**
      * 每个用例前重置模拟状态。
      */
-    @BeforeMethod
+    @BeforeEach
     public void resetState() {
         // 默认返回成功响应
         responseStatus = 200;
@@ -164,24 +166,24 @@ public class ArkAiClientTest {
         // 发起对话
         String content = client.chat("系统提示词", "用户提示词");
         // 返回值应去掉首尾空白
-        Assert.assertEquals(content, "解读结果");
+        Assertions.assertEquals(content, "解读结果");
         // 校验鉴权头
-        Assert.assertEquals(capturedAuth.get(), "Bearer test-key");
+        Assertions.assertEquals(capturedAuth.get(), "Bearer test-key");
         // 校验路径（末尾斜杠被裁剪，没有产生双斜杠）
-        Assert.assertEquals(capturedPath.get(), "/api/v3/chat/completions");
+        Assertions.assertEquals(capturedPath.get(), "/api/v3/chat/completions");
         // 校验请求体字段
         JsonNode body = readBody();
-        Assert.assertEquals(body.path("model").asText(), "test-model");
-        Assert.assertFalse(body.path("stream").asBoolean(true));
-        Assert.assertEquals(body.path("messages").size(), 2);
-        Assert.assertEquals(body.path("messages").path(0).path("role").asText(), "system");
-        Assert.assertEquals(body.path("messages").path(0).path("content").asText(), "系统提示词");
-        Assert.assertEquals(body.path("messages").path(1).path("role").asText(), "user");
-        Assert.assertEquals(body.path("messages").path(1).path("content").asText(), "用户提示词");
+        Assertions.assertEquals(body.path("model").asText(), "test-model");
+        Assertions.assertFalse(body.path("stream").asBoolean(true));
+        Assertions.assertEquals(body.path("messages").size(), 2);
+        Assertions.assertEquals(body.path("messages").path(0).path("role").asText(), "system");
+        Assertions.assertEquals(body.path("messages").path(0).path("content").asText(), "系统提示词");
+        Assertions.assertEquals(body.path("messages").path(1).path("role").asText(), "user");
+        Assertions.assertEquals(body.path("messages").path(1).path("content").asText(), "用户提示词");
         // 本地 Ollama 通过 reasoning_effort=none 关闭思考（thinking 字段会被忽略），并限制输出长度
-        Assert.assertEquals(body.path("reasoning_effort").asText(), "none");
-        Assert.assertFalse(body.has("thinking"));
-        Assert.assertEquals(body.path("max_tokens").asInt(), 2000);
+        Assertions.assertEquals(body.path("reasoning_effort").asText(), "none");
+        Assertions.assertFalse(body.has("thinking"));
+        Assertions.assertEquals(body.path("max_tokens").asInt(), 2000);
     }
 
     @Test
@@ -191,16 +193,16 @@ public class ArkAiClientTest {
         properties.setBaseUrl("https://ark.cn-beijing.volces.com/api/v3");
         ArkAiClient client = new ArkAiClient(RestClient.builder().build(), properties, objectMapper);
         // 直接检查构造出的请求体
-        Assert.assertEquals(client.buildBody("系统", "用户", true).get("thinking"), java.util.Map.of("type", "disabled"));
-        Assert.assertFalse(client.buildBody("系统", "用户", true).containsKey("reasoning_effort"));
+        Assertions.assertEquals(client.buildBody("系统", "用户", true).get("thinking"), java.util.Map.of("type", "disabled"));
+        Assertions.assertFalse(client.buildBody("系统", "用户", true).containsKey("reasoning_effort"));
     }
 
     @Test
     public void ollamaDockerServiceHostShouldBeTreatedAsLocalKeylessEndpoint() {
         // 线上容器通过 shared 网络服务名 ollama 访问 Ollama
-        Assert.assertTrue(ArkAiClient.isLocalEndpoint("http://ollama:11434/v1"));
+        Assertions.assertTrue(ArkAiClient.isLocalEndpoint("http://ollama:11434/v1"));
         // 远端地址仍判定为非本地
-        Assert.assertFalse(ArkAiClient.isLocalEndpoint("https://ark.cn-beijing.volces.com/api/v3"));
+        Assertions.assertFalse(ArkAiClient.isLocalEndpoint("https://ark.cn-beijing.volces.com/api/v3"));
         // 构造配置：服务名 + 空密钥，装配请求体时应走 Ollama 的 reasoning_effort=none
         ArkAiProperties properties = new ArkAiProperties();
         properties.setApiKey("");
@@ -209,8 +211,8 @@ public class ArkAiClientTest {
         properties.setName("Ollama · qwen3.5:0.8b");
         ArkAiClient client = new ArkAiClient(RestClient.builder().build(), properties, objectMapper);
         // 仅校验请求体，不真正发起 DNS 请求
-        Assert.assertEquals(client.buildBody("系统", "用户", true).get("reasoning_effort"), "none");
-        Assert.assertFalse(client.buildBody("系统", "用户", true).containsKey("thinking"));
+        Assertions.assertEquals(client.buildBody("系统", "用户", true).get("reasoning_effort"), "none");
+        Assertions.assertFalse(client.buildBody("系统", "用户", true).containsKey("thinking"));
     }
 
     @Test
@@ -222,10 +224,10 @@ public class ArkAiClientTest {
         ArkAiClient client = new ArkAiClient(RestClient.builder().build(), newProperties("test-key"), objectMapper);
         String content = client.chat("系统", "用户");
         // 应自动去掉 thinking 参数重试并成功
-        Assert.assertEquals(content, "重试成功");
-        Assert.assertEquals(requestCount.get(), 2);
+        Assertions.assertEquals(content, "重试成功");
+        Assertions.assertEquals(requestCount.get(), 2);
         // 第二次请求体不再包含 thinking 字段
-        Assert.assertFalse(readBody().has("thinking"));
+        Assertions.assertFalse(readBody().has("thinking"));
     }
 
     @Test
@@ -235,11 +237,11 @@ public class ArkAiClientTest {
         properties.setBaseUrl("https://ark.cn-beijing.volces.com/api/v3");
         ArkAiClient client = new ArkAiClient(RestClient.builder().build(), properties, objectMapper);
         // 断言抛出明确异常
-        IllegalStateException exception = Assert.expectThrows(IllegalStateException.class,
+        IllegalStateException exception = Assertions.assertThrows(IllegalStateException.class,
                 () -> client.chat("系统", "用户"));
-        Assert.assertTrue(exception.getMessage().contains("ARK_AI_API_KEY"));
+        Assertions.assertTrue(exception.getMessage().contains("ARK_AI_API_KEY"));
         // 模拟服务未收到任何请求
-        Assert.assertNull(capturedPath.get());
+        Assertions.assertNull(capturedPath.get());
     }
 
     @Test
@@ -247,9 +249,9 @@ public class ArkAiClientTest {
         // 本地回环地址（Ollama）允许不配置密钥，且不发送 Authorization 头
         ArkAiClient client = new ArkAiClient(RestClient.builder().build(), newProperties(""), objectMapper);
         String content = client.chat("系统", "用户");
-        Assert.assertEquals(content, "解读结果");
-        Assert.assertNull(capturedAuth.get());
-        Assert.assertEquals(capturedPath.get(), "/api/v3/chat/completions");
+        Assertions.assertEquals(content, "解读结果");
+        Assertions.assertNull(capturedAuth.get());
+        Assertions.assertEquals(capturedPath.get(), "/api/v3/chat/completions");
     }
 
     @Test
@@ -259,11 +261,11 @@ public class ArkAiClientTest {
         responseBody = "{\"error\":{\"message\":\"invalid api key\"}}";
         // 发起请求
         ArkAiClient client = new ArkAiClient(RestClient.builder().build(), newProperties("test-key"), objectMapper);
-        IllegalStateException exception = Assert.expectThrows(IllegalStateException.class,
+        IllegalStateException exception = Assertions.assertThrows(IllegalStateException.class,
                 () -> client.chat("系统", "用户"));
         // 错误信息包含状态码且不泄露密钥
-        Assert.assertTrue(exception.getMessage().contains("HTTP 401"));
-        Assert.assertFalse(exception.getMessage().contains("test-key"));
+        Assertions.assertTrue(exception.getMessage().contains("HTTP 401"));
+        Assertions.assertFalse(exception.getMessage().contains("test-key"));
     }
 
     @Test
@@ -271,9 +273,9 @@ public class ArkAiClientTest {
         // 模拟响应没有 content 字段
         responseBody = "{\"choices\":[{\"message\":{}}]}";
         ArkAiClient client = new ArkAiClient(RestClient.builder().build(), newProperties("test-key"), objectMapper);
-        IllegalStateException exception = Assert.expectThrows(IllegalStateException.class,
+        IllegalStateException exception = Assertions.assertThrows(IllegalStateException.class,
                 () -> client.chat("系统", "用户"));
-        Assert.assertTrue(exception.getMessage().contains("返回内容为空"));
+        Assertions.assertTrue(exception.getMessage().contains("返回内容为空"));
     }
 
     @Test
@@ -281,9 +283,9 @@ public class ArkAiClientTest {
         // 模拟响应不是合法 JSON
         responseBody = "not-json";
         ArkAiClient client = new ArkAiClient(RestClient.builder().build(), newProperties("test-key"), objectMapper);
-        IllegalStateException exception = Assert.expectThrows(IllegalStateException.class,
+        IllegalStateException exception = Assertions.assertThrows(IllegalStateException.class,
                 () -> client.chat("系统", "用户"));
-        Assert.assertTrue(exception.getMessage().contains("解析失败"));
+        Assertions.assertTrue(exception.getMessage().contains("解析失败"));
     }
 
     /**

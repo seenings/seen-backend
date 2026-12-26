@@ -1,5 +1,6 @@
 package io.github.seenings.apply;
 
+import org.junit.jupiter.api.TestInstance;
 import io.github.seenings.apply.service.impl.UserApplyAgreePOServiceImpl;
 import io.github.seenings.apply.service.impl.UserApplyLookPOServiceImpl;
 import io.github.seenings.apply.service.impl.UserApplyPOServiceImpl;
@@ -8,9 +9,9 @@ import io.github.seenings.apply.service.impl.UserApplyTradePOServiceImpl;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
-import org.testng.annotations.AfterClass;
-import org.testng.annotations.BeforeClass;
-import org.testng.annotations.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -19,14 +20,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static org.testng.Assert.assertEquals;
-import static org.testng.Assert.assertNotNull;
-import static org.testng.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 验证 seen-chat 申请相关持久化层切换到 jOOQ 后查询/写入逻辑与迁移前一致。
  * 每个测试方法使用独立的主键范围，避免测试方法间状态依赖。
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class ChatApplyJooqTest {
     private Connection connection;
     private DSLContext dsl;
@@ -36,7 +38,7 @@ public class ChatApplyJooqTest {
     private UserApplyRefusePOServiceImpl refuseService;
     private UserApplyTradePOServiceImpl tradeService;
 
-    @BeforeClass
+    @BeforeAll
     public void setUp() throws Exception {
         connection = DriverManager.getConnection("jdbc:h2:mem:chatapplydb;DB_CLOSE_DELAY=-1", "sa", "");
         dsl = DSL.using(connection, SQLDialect.H2);
@@ -58,7 +60,7 @@ public class ChatApplyJooqTest {
         dsl.execute("insert into user_apply (user_id, text_id, applied_user_id, apply_time, create_time) values (101, 11, 200, '" + t + "', '" + t + "')");
     }
 
-    @AfterClass(alwaysRun = true)
+    @AfterAll
     public void tearDown() throws Exception {
         if (connection != null) {
             connection.close();

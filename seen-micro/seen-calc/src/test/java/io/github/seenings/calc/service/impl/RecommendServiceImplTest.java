@@ -1,11 +1,12 @@
 package io.github.seenings.calc.service.impl;
 
+import org.junit.jupiter.api.TestInstance;
 import io.github.seenings.info.enumeration.Sex;
 import io.github.seenings.info.http.HttpUserCurrentResidenceService;
 import io.github.seenings.info.http.HttpUserMainPhotoService;
 import io.github.seenings.info.http.HttpUserSexService;
 import io.github.seenings.recommend.http.HttpMiddleUserRecommendService;
-import org.testng.annotations.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -13,9 +14,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static org.testng.Assert.assertEquals;
-import static org.testng.Assert.assertFalse;
-import static org.testng.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 验证推荐分页的页码为 1 基。
@@ -24,6 +25,7 @@ import static org.testng.Assert.assertTrue;
  * "You have an error in your SQL syntax ... near '-10'"；
  * 同时首页被重复采集、最后一页漏采。</p>
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class RecommendServiceImplTest {
 
     /**
