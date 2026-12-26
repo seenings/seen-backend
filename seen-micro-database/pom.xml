@@ -12,7 +12,7 @@
     <artifactId>seen-micro-database</artifactId>
     <name>seen-micro-database</name>
     <packaging>pom</packaging>
-    <description>微服务依赖，含数据库</description>
+    <description>Microservice dependencies with database</description>
     <modules>
         <module>seen-article</module>
         <module>seen-busi</module>
