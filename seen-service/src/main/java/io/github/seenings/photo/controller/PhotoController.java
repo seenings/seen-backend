@@ -104,7 +104,6 @@ public class PhotoController {
         try {
             // 上传对象存储并写入照片记录
             Integer photoId = photoChunkUploadService.savePhotoFile(userId, localFile, minioPath, size);
-            log.info("存储成功，photoId：{}，relativePath：{}", photoId, minioPath);
             return ResUtils.ok(photoId);
         } catch (SeenRuntimeException e) {
             log.error("上传照片失败，relativePath：{}", minioPath, e);
@@ -177,7 +176,6 @@ public class PhotoController {
         try {
             // 合并分片并返回照片ID
             Integer photoId = photoChunkUploadService.merge(userId, uploadId);
-            log.info("分片合并成功，用户：{}，uploadId：{}，photoId：{}", userId, uploadId, photoId);
             return ResUtils.ok(photoId);
         } catch (SeenRuntimeException e) {
             // 业务异常转换为中文错误提示

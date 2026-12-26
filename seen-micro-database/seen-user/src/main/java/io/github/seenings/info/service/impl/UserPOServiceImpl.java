@@ -6,7 +6,6 @@ import io.github.seenings.info.po.UserPO;
 import io.github.seenings.info.service.UserService;
 import io.github.seenings.time.util.SeenTimeUtils;
 import lombok.AllArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.Record;
@@ -31,7 +30,6 @@ import static org.jooq.impl.DSL.table;
  * @author chixuehui
  * @since 2023-02-11
  */
-@Slf4j
 @Service
 @AllArgsConstructor
 public class UserPOServiceImpl implements UserService {
@@ -91,7 +89,6 @@ public class UserPOServiceImpl implements UserService {
                     .set(Meta.UPDATE_TIME, SeenTimeUtils.nowUtc())
                     .returningResult(Meta.ID)
                     .fetchOptional().map(r -> r.get(Meta.ID)).orElse(null);
-            log.info("{}", new UserPO().setId(id).setPhone(phoneNumber));
             return id;
         } else {
             // 已存在该电话号码

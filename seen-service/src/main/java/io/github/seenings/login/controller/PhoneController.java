@@ -60,14 +60,12 @@ public class PhoneController {
     @PostMapping("logout")
     public R<String> logout(@SessionAttribute(required = false) Long userId, HttpSession session) {
         session.invalidate();
-        log.info("用户{}注销登录成功。", userId);
         return ResUtils.ok("注销登录成功。");
     }
 
 
     @PostMapping("phone")
     public R<Long> phone(@RequestBody SmsCode smsCode, HttpServletResponse response) {
-        log.info("smsCode={}", smsCode);
         boolean validate = iSmsCodeService.validate(smsCode.getPhone(), smsCode.getSmsId(), smsCode.getSmsCode());
         if (!validate) {
             return ResUtils.error("验证码校验失败");
