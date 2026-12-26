@@ -5,20 +5,17 @@
 
 ## 目录
 
-- [一、环境准备](#一环境准备)
-- [二、版本管理](#二版本管理)
-- [三、Git 版本发布](#三git-版本发布)
-- [四、站点文档发布](#四站点文档发布)
-- [五、GPG 签名配置](#五gpg-签名配置)
-- [六、GraalVM 原生镜像构建](#六graalvm-原生镜像构建)
+- [一、环境准备与版本管理](#一环境准备与版本管理)
+- [二、Git 版本发布](#二git-版本发布)
+- [三、站点文档发布](#三站点文档发布)
+- [四、GPG 签名配置](#四gpg-签名配置)
+- [五、GraalVM 原生镜像构建](#五graalvm-原生镜像构建)
 
-## 一、环境准备
+## 一、环境准备与版本管理
 
 执行发布或构建前，请先完成 JDK、项目版本号和环境变量配置。
 
 ### Windows 11 PowerShell
-
-#### 配置环境变量
 
 编辑本机私密环境变量文件：
 
@@ -26,7 +23,7 @@
 edit D:\Users\CXH\data\secret\.env.secret.txt
 ```
 
-从文件中加载环境变量到当前 PowerShell 进程：
+将以下脚本整段复制到 PowerShell 运行一次，即可依次完成：加载环境变量与 JDK 配置 → 校验配置 → 切换到项目目录 → 将所有 Maven 模块统一更新为环境变量中的版本号。
 
 ```powershell
 $secretFile = "D:\Users\CXH\data\secret\.env.secret.txt";
@@ -48,39 +45,34 @@ echo "已设置 JAVA_HOME：$env:JAVA_HOME";
 echo "SEEN_VERSION=$env:SEEN_VERSION";
 # 切换到项目目录
 cd ~\IdeaProjects\seenings\seen-backend;
+
+# 在项目根目录将所有 Maven 模块统一更新为环境变量中的版本号
+./mvnw versions:set `
+  --define "newVersion=$env:SEEN_VERSION" `
+  -DgenerateBackupPoms=false
 ```
+
+> 说明：测试框架统一使用 Spring Boot 官方 `spring-boot-starter-test`（JUnit Jupiter），测试依赖与 `maven-surefire-plugin` 版本由 `spring-boot-starter-parent` 管理；其余依赖与插件版本（poi、hutool、minio 等）统一定义在根 `pom.xml` 的 `<properties>` 与 `dependencyManagement`，各子模块只引用属性，不单独写版本号。版本号更新执行后检查变更，确认无误再提交。
 
 对话古文解读的大模型按运行环境切换：
 
 - **本地开发（profile `chixuehui`）**：走本机 Ollama（`local-config/common-chixuehui.yml` 的 `seen.ark-ai` 固定为 `http://localhost:11434/v1`、模型 `qwen3.5:0.8b`、`api-key` 留空，不发送 `Authorization`），需先启动本机 Ollama 并已拉取该模型（`ollama list` 确认）；本地无需配置下列 `ARK_AI_*` 环境变量。
 - **线上 / 预发（profile `chixuehuidocker`）**：走 Docker `shared` 网络内已运行的 Ollama 容器（容器名 `ollama`，镜像 `ollama/ollama:0.40.18`，端口 `11434`，由 `home-deploy/ai` 编排，需已拉取 `qwen3.5:0.8b`）；由容器 `env_file` 注入下列 `ARK_AI_*` 环境变量（`ARK_AI_BASE_URL=http://ollama:11434/v1`、`ARK_AI_API_KEY_SEENING` 留空），修改后需重新创建对应容器生效。
 
-| 变量                    | 说明                                                                     |
-|-------------------------|--------------------------------------------------------------------------|
-| `ARK_AI_API_KEY_SEENING`| 接口密钥（Ollama 无需密钥，线上留空且不发送 `Authorization`）              |
-| `ARK_AI_BASE_URL`       | OpenAI 兼容接口地址（线上 `http://ollama:11434/v1`，默认本机 `http://localhost:11434/v1`） |
-| `ARK_AI_MODEL`          | 模型名（`qwen3.5:0.8b`）                                                  |
-| `ARK_AI_NAME`           | 前端展示的模型名（`Ollama · qwen3.5:0.8b`）                               |
+| 变量                     | 说明                                                                                        |
+|--------------------------|---------------------------------------------------------------------------------------------|
+| `ARK_AI_API_KEY_SEENING` | 接口密钥（Ollama 无需密钥，线上留空且不发送 `Authorization`）                               |
+| `ARK_AI_BASE_URL`        | OpenAI 兼容接口地址（线上 `http://ollama:11434/v1`，默认本机 `http://localhost:11434/v1`）  |
+| `ARK_AI_MODEL`           | 模型名（`qwen3.5:0.8b`）                                                                    |
+| `ARK_AI_NAME`            | 前端展示的模型名（`Ollama · qwen3.5:0.8b`）                                                 |
 
 > 关闭思考参数按地址区分：本机回环或容器服务名 `ollama` 发 `reasoning_effort: none`（Ollama 会忽略 `thinking` 字段，qwen3.5 的思考过程会耗尽 `max_tokens` 导致正文为空）；其他远端兼容地址发 `thinking.type: disabled`。
 
-## 二、版本管理
+## 二、Git 版本发布
 
-测试框架统一使用 Spring Boot 官方 `spring-boot-starter-test`（JUnit Jupiter），测试依赖与 `maven-surefire-plugin` 版本由 `spring-boot-starter-parent` 管理；其余依赖与插件版本（poi、hutool、minio 等）统一定义在根 `pom.xml` 的 `<properties>` 与 `dependencyManagement`，各子模块只引用属性，不单独写版本号。
+### 1. 提交版本变更、打标签并推送
 
-在项目根目录执行以下命令，将所有 Maven 模块统一更新为环境变量中的版本号：
-
-```powershell
-./mvnw versions:set `
-  --define "newVersion=$env:SEEN_VERSION" `
-  -DgenerateBackupPoms=false
-```
-
-执行后检查变更，确认无误再提交。
-
-## 三、Git 版本发布
-
-### 1. 提交版本变更并拉取主线
+将以下脚本整段复制到 PowerShell 运行一次，即可依次完成：提交代码变更 → 拉取主线并变基 → 创建版本标签 → 推送分支和 Tag。
 
 ```powershell
 git add .;
@@ -88,16 +80,11 @@ git commit -m "feat: 增加全球时区支持 #111";
 git pull origin main --rebase;
 $tag = "v$env:SEEN_VERSION";
 git tag -a $tag -m "发布版本 $env:SEEN_VERSION";
-```
-
-### 2. 推送分支和 Tag
-
-```powershell
 git push origin v$env:SEEN_VERSION;
 git push origin dev_chixh;
 ```
 
-### 3. CI 自动发布（Maven Central）
+### 2. CI 自动发布（Maven Central）
 
 推送 `v*` Tag 后由 `.github/workflows/release.yml` 自动执行，核心发布命令：
 
@@ -112,7 +99,7 @@ mvn clean source:jar-no-fork deploy -Dspring-boot.repackage.skip=true
 > armor 或 base64）、`GPG_PASSPHRASE`（私钥口令，无口令可留空）、`NEXUS_USERNAME`、`NEXUS_PASSWORD`。若 `GPG_PRIVATE_KEY`
 > 为空会直接报错提示，避免出现 `gpg: no valid OpenPGP data found`。
 
-## 四、站点文档发布
+## 三、站点文档发布
 
 在项目根目录依次执行：
 
@@ -136,13 +123,13 @@ mvn clean source:jar-no-fork deploy -Dspring-boot.repackage.skip=true
 Remove-Item -Recurse -Force target;
 ```
 
-## 五、GPG 签名配置
+## 四、GPG 签名配置
 
 GPG 工具下载地址：[gpg4win](https://www.gpg4win.org/)
 
 CI 流水线涉及的 GPG 密钥导入、公钥推送至密钥服务器，以及 Maven Central 签名校验，请参见项目 CI 配置中的相关注释。
 
-## 六、GraalVM 原生镜像构建
+## 五、GraalVM 原生镜像构建
 
 ### 1. Cloud Native Buildpacks 容器镜像
 
