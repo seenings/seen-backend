@@ -1,5 +1,6 @@
 package io.github.seenings.text;
 
+import org.junit.jupiter.api.TestInstance;
 import io.github.seenings.tag.service.TagParentService;
 import io.github.seenings.text.service.TagService;
 import io.github.seenings.text.service.TagUserService;
@@ -11,22 +12,23 @@ import io.github.seenings.text.service.impl.TextPOServiceImpl;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
-import org.testng.annotations.AfterClass;
-import org.testng.annotations.BeforeClass;
-import org.testng.annotations.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.util.List;
 import java.util.Set;
 
-import static org.testng.Assert.assertEquals;
-import static org.testng.Assert.assertNotNull;
-import static org.testng.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 验证 seen-article 文本/标签持久化层切换到 jOOQ 后逻辑一致。
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class ArticleJooqTest {
     private Connection connection;
     private DSLContext dsl;
@@ -35,7 +37,7 @@ public class ArticleJooqTest {
     private TagParentService tagParentService;
     private TagUserService tagUserService;
 
-    @BeforeClass
+    @BeforeAll
     public void setUp() throws Exception {
         connection = DriverManager.getConnection("jdbc:h2:mem:articledb;DB_CLOSE_DELAY=-1", "sa", "");
         dsl = DSL.using(connection, SQLDialect.H2);
@@ -50,7 +52,7 @@ public class ArticleJooqTest {
         tagUserService = new TagUserPOServiceImpl(dsl);
     }
 
-    @AfterClass(alwaysRun = true)
+    @AfterAll
     public void tearDown() throws Exception {
         if (connection != null) {
             connection.close();

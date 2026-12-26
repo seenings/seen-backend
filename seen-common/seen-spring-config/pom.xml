@@ -46,16 +46,10 @@
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-commons</artifactId>
         </dependency>
-        <!--单元测试-->
+        <!--Spring Boot 官方测试套件（JUnit Jupiter + AssertJ + Mockito + Spring Test，版本由 Spring Boot 统一管理）-->
         <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <!--MockMvc：HTTP 报文级时间契约测试（确认响应时间字段带 Z、入参偏移换算）-->
-        <dependency>
-            <groupId>org.springframework</groupId>
-            <artifactId>spring-test</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

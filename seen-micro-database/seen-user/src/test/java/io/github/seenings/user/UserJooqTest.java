@@ -1,5 +1,6 @@
 package io.github.seenings.user;
 
+import org.junit.jupiter.api.TestInstance;
 import io.github.seenings.auth.service.impl.UserAuthPOServiceImpl;
 import io.github.seenings.core.util.PageUtil;
 import io.github.seenings.info.enumeration.MaritalStatus;
@@ -24,29 +25,30 @@ import io.github.seenings.work.service.impl.WorkPositionPOServiceImpl;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
-import org.testng.annotations.AfterClass;
-import org.testng.annotations.BeforeClass;
-import org.testng.annotations.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.util.List;
 import java.util.Set;
 
-import static org.testng.Assert.assertEquals;
-import static org.testng.Assert.assertFalse;
-import static org.testng.Assert.assertNotNull;
-import static org.testng.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 验证 seen-user 用户资料持久化层切换到 jOOQ 后逻辑一致。
  * user/year/month/day/position 等为 H2 关键字，连接 URL 通过 NON_KEYWORDS 关闭。
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class UserJooqTest {
     private Connection connection;
     private DSLContext dsl;
 
-    @BeforeClass
+    @BeforeAll
     public void setUp() throws Exception {
         connection = DriverManager.getConnection(
                 "jdbc:h2:mem:userdb;DB_CLOSE_DELAY=-1;NON_KEYWORDS=USER,YEAR,MONTH,DAY,VALUE,KEY,POSITION", "sa", "");
@@ -70,7 +72,7 @@ public class UserJooqTest {
         dsl.execute("create table thumb_user (id int auto_increment primary key, thumbed_user_id bigint, thumb_user_id bigint, deleted int, update_time timestamp)");
     }
 
-    @AfterClass(alwaysRun = true)
+    @AfterAll
     public void tearDown() throws Exception {
         if (connection != null) {
             connection.close();

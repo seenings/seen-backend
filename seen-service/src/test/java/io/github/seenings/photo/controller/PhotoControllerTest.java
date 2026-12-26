@@ -1,5 +1,6 @@
 package io.github.seenings.photo.controller;
 
+import org.junit.jupiter.api.TestInstance;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
@@ -9,10 +10,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import org.springframework.web.multipart.MultipartFile;
-import org.testng.Assert;
-import org.testng.annotations.AfterMethod;
-import org.testng.annotations.BeforeMethod;
-import org.testng.annotations.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import cn.hutool.core.io.FileUtil;
 import io.github.seenings.common.exception.SeenRuntimeException;
@@ -31,6 +32,7 @@ import java.util.List;
  *
  * @author 池老师
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class PhotoControllerTest {
 
     /** 测试用临时根目录 */
@@ -50,7 +52,7 @@ public class PhotoControllerTest {
      *
      * @throws IOException 创建临时目录失败
      */
-    @BeforeMethod
+    @BeforeEach
     public void setUp() throws IOException {
         // 创建独立临时目录
         tempRoot = Files.createTempDirectory("seen-photo-controller-test-");
@@ -67,7 +69,7 @@ public class PhotoControllerTest {
     /**
      * 每个用例后清理临时目录。
      */
-    @AfterMethod
+    @AfterEach
     public void tearDown() {
         // 递归删除临时目录
         FileUtil.del(tempRoot.toFile());
@@ -80,12 +82,12 @@ public class PhotoControllerTest {
     public void shouldRejectEmptyFileOnUpload() {
         // 文件为 null
         R<Integer> nullResult = controller.upload(1L, null);
-        Assert.assertEquals(nullResult.getCode(), StatusCode.ERROR.getCode());
-        Assert.assertEquals(nullResult.getMsg(), "文件为空。");
+        Assertions.assertEquals(nullResult.getCode(), StatusCode.ERROR.getCode());
+        Assertions.assertEquals(nullResult.getMsg(), "文件为空。");
         // 文件内容为空
         R<Integer> emptyResult = controller.upload(1L, new StubMultipartFile("a.jpg", new byte[0]));
-        Assert.assertEquals(emptyResult.getCode(), StatusCode.ERROR.getCode());
-        Assert.assertEquals(emptyResult.getMsg(), "文件为空。");
+        Assertions.assertEquals(emptyResult.getCode(), StatusCode.ERROR.getCode());
+        Assertions.assertEquals(emptyResult.getMsg(), "文件为空。");
     }
 
     /**
@@ -95,8 +97,8 @@ public class PhotoControllerTest {
     public void shouldRejectIllegalFileNameOnUpload() {
         // 文件名为相对路径特殊名
         R<Integer> result = controller.upload(1L, new StubMultipartFile("..", new byte[]{1, 2, 3}));
-        Assert.assertEquals(result.getCode(), StatusCode.ERROR.getCode());
-        Assert.assertEquals(result.getMsg(), "文件名不合法");
+        Assertions.assertEquals(result.getCode(), StatusCode.ERROR.getCode());
+        Assertions.assertEquals(result.getMsg(), "文件名不合法");
     }
 
     /**
@@ -111,15 +113,15 @@ public class PhotoControllerTest {
         // 文件名带路径前缀，应按清洗后的文件名保存
         R<Integer> result = controller.upload(1L, new StubMultipartFile("../../头像.png", content));
         // 返回成功与照片ID
-        Assert.assertEquals(result.getCode(), StatusCode.SUCCESS.getCode());
-        Assert.assertEquals(result.getData(), Integer.valueOf(100));
+        Assertions.assertEquals(result.getCode(), StatusCode.SUCCESS.getCode());
+        Assertions.assertEquals(result.getData(), Integer.valueOf(100));
         // 校验保存服务入参
-        Assert.assertEquals(chunkService.savedUserId, Long.valueOf(1L));
-        Assert.assertEquals(chunkService.savedSize, (long) content.length);
-        Assert.assertTrue(chunkService.savedMinioPath.startsWith("20261223-"));
-        Assert.assertTrue(chunkService.savedMinioPath.endsWith("-头像.png"));
+        Assertions.assertEquals(chunkService.savedUserId, Long.valueOf(1L));
+        Assertions.assertEquals(chunkService.savedSize, (long) content.length);
+        Assertions.assertTrue(chunkService.savedMinioPath.startsWith("20261223-"));
+        Assertions.assertTrue(chunkService.savedMinioPath.endsWith("-头像.png"));
         // 本地落盘文件内容应与上传内容一致
-        Assert.assertEquals(Files.readAllBytes(chunkService.savedLocalFile), content);
+        Assertions.assertArrayEquals(content, Files.readAllBytes(chunkService.savedLocalFile));
     }
 
     /**
@@ -131,8 +133,8 @@ public class PhotoControllerTest {
         chunkService.saveError = new SeenRuntimeException("保存照片记录失败");
         R<Integer> result = controller.upload(1L, new StubMultipartFile("a.jpg", new byte[]{1, 2, 3}));
         // 返回业务错误与原提示
-        Assert.assertEquals(result.getCode(), StatusCode.ERROR.getCode());
-        Assert.assertEquals(result.getMsg(), "保存照片记录失败");
+        Assertions.assertEquals(result.getCode(), StatusCode.ERROR.getCode());
+        Assertions.assertEquals(result.getMsg(), "保存照片记录失败");
     }
 
     /**
@@ -143,14 +145,14 @@ public class PhotoControllerTest {
         // 正常初始化
         ChunkUploadInitParam param = new ChunkUploadInitParam("a.jpg", 1024L, null);
         R<ChunkUploadInitResult> ok = controller.chunkInit(1L, param);
-        Assert.assertEquals(ok.getCode(), StatusCode.SUCCESS.getCode());
-        Assert.assertEquals(ok.getData().chunkCount(), 2);
-        Assert.assertEquals(chunkService.lastInitUserId, Long.valueOf(1L));
+        Assertions.assertEquals(ok.getCode(), StatusCode.SUCCESS.getCode());
+        Assertions.assertEquals(ok.getData().chunkCount(), 2);
+        Assertions.assertEquals(chunkService.lastInitUserId, Long.valueOf(1L));
         // 服务抛业务异常时返回错误码与中文提示
         chunkService.initError = new SeenRuntimeException("文件不能超过100MB");
         R<ChunkUploadInitResult> error = controller.chunkInit(1L, param);
-        Assert.assertEquals(error.getCode(), StatusCode.ERROR.getCode());
-        Assert.assertEquals(error.getMsg(), "文件不能超过100MB");
+        Assertions.assertEquals(error.getCode(), StatusCode.ERROR.getCode());
+        Assertions.assertEquals(error.getMsg(), "文件不能超过100MB");
     }
 
     /**
@@ -160,20 +162,20 @@ public class PhotoControllerTest {
     public void shouldUploadChunk() {
         // 分片为空
         R<Boolean> empty = controller.chunkUpload(1L, "a".repeat(32), 0, new StubMultipartFile("a.jpg", new byte[0]));
-        Assert.assertEquals(empty.getCode(), StatusCode.ERROR.getCode());
-        Assert.assertEquals(empty.getMsg(), "分片内容为空");
+        Assertions.assertEquals(empty.getCode(), StatusCode.ERROR.getCode());
+        Assertions.assertEquals(empty.getMsg(), "分片内容为空");
         // 正常上传分片
         R<Boolean> ok = controller.chunkUpload(1L, "a".repeat(32), 1, new StubMultipartFile("a.jpg", new byte[]{1, 2, 3}));
-        Assert.assertEquals(ok.getCode(), StatusCode.SUCCESS.getCode());
-        Assert.assertEquals(ok.getData(), Boolean.TRUE);
-        Assert.assertEquals(chunkService.uploadedUploadId, "a".repeat(32));
-        Assert.assertEquals(chunkService.uploadedChunkIndex, Integer.valueOf(1));
-        Assert.assertEquals(chunkService.uploadedSize, 3L);
+        Assertions.assertEquals(ok.getCode(), StatusCode.SUCCESS.getCode());
+        Assertions.assertEquals(ok.getData(), Boolean.TRUE);
+        Assertions.assertEquals(chunkService.uploadedUploadId, "a".repeat(32));
+        Assertions.assertEquals(chunkService.uploadedChunkIndex, Integer.valueOf(1));
+        Assertions.assertEquals(chunkService.uploadedSize, 3L);
         // 服务抛业务异常时返回错误码与中文提示
         chunkService.uploadError = new SeenRuntimeException("上传会话不存在或已过期");
         R<Boolean> error = controller.chunkUpload(1L, "a".repeat(32), 0, new StubMultipartFile("a.jpg", new byte[]{1}));
-        Assert.assertEquals(error.getCode(), StatusCode.ERROR.getCode());
-        Assert.assertEquals(error.getMsg(), "上传会话不存在或已过期");
+        Assertions.assertEquals(error.getCode(), StatusCode.ERROR.getCode());
+        Assertions.assertEquals(error.getMsg(), "上传会话不存在或已过期");
     }
 
     /**
@@ -183,14 +185,14 @@ public class PhotoControllerTest {
     public void shouldMergeChunk() {
         // 正常合并
         R<Integer> ok = controller.chunkMerge(1L, "a".repeat(32));
-        Assert.assertEquals(ok.getCode(), StatusCode.SUCCESS.getCode());
-        Assert.assertEquals(ok.getData(), Integer.valueOf(100));
-        Assert.assertEquals(chunkService.mergedUploadId, "a".repeat(32));
+        Assertions.assertEquals(ok.getCode(), StatusCode.SUCCESS.getCode());
+        Assertions.assertEquals(ok.getData(), Integer.valueOf(100));
+        Assertions.assertEquals(chunkService.mergedUploadId, "a".repeat(32));
         // 服务抛业务异常时返回错误码与中文提示
         chunkService.mergeError = new SeenRuntimeException("分片不完整，缺少分片：[1]");
         R<Integer> error = controller.chunkMerge(1L, "a".repeat(32));
-        Assert.assertEquals(error.getCode(), StatusCode.ERROR.getCode());
-        Assert.assertEquals(error.getMsg(), "分片不完整，缺少分片：[1]");
+        Assertions.assertEquals(error.getCode(), StatusCode.ERROR.getCode());
+        Assertions.assertEquals(error.getMsg(), "分片不完整，缺少分片：[1]");
     }
 
     /**

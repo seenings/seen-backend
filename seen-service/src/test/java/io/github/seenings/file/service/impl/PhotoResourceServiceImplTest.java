@@ -1,5 +1,6 @@
 package io.github.seenings.file.service.impl;
 
+import org.junit.jupiter.api.TestInstance;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -7,8 +8,8 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Set;
 
-import org.testng.Assert;
-import org.testng.annotations.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import io.github.seenings.file.enumeration.StorageType;
 import io.github.seenings.file.model.StorageTypeAndPath;
@@ -20,6 +21,7 @@ import io.github.seenings.sys.config.SeenConfig;
  *
  * @author 池老师
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class PhotoResourceServiceImplTest {
 
     /**
@@ -30,7 +32,7 @@ public class PhotoResourceServiceImplTest {
         // 构造返回空 Map 的照片服务
         PhotoResourceServiceImpl service = new PhotoResourceServiceImpl(new StubHttpPhotoService(Map.of()), new SeenConfig());
         // 断言返回 null，由控制器转换为 404
-        Assert.assertNull(service.photoIdToInputStream(1));
+        Assertions.assertNull(service.photoIdToInputStream(1));
     }
 
     /**
@@ -41,11 +43,11 @@ public class PhotoResourceServiceImplTest {
         // 路径为 null 的记录
         Map<Integer, StorageTypeAndPath> nullPathMap = Map.of(1, new StorageTypeAndPath(StorageType.LOCAL, null));
         PhotoResourceServiceImpl nullPathService = new PhotoResourceServiceImpl(new StubHttpPhotoService(nullPathMap), new SeenConfig());
-        Assert.assertNull(nullPathService.photoIdToInputStream(1));
+        Assertions.assertNull(nullPathService.photoIdToInputStream(1));
         // 存储类型为 null 的记录
         Map<Integer, StorageTypeAndPath> nullTypeMap = Map.of(1, new StorageTypeAndPath(null, "a.jpg"));
         PhotoResourceServiceImpl nullTypeService = new PhotoResourceServiceImpl(new StubHttpPhotoService(nullTypeMap), new SeenConfig());
-        Assert.assertNull(nullTypeService.photoIdToInputStream(1));
+        Assertions.assertNull(nullTypeService.photoIdToInputStream(1));
     }
 
     /**
@@ -60,7 +62,7 @@ public class PhotoResourceServiceImplTest {
         seenConfig.getPathConfig().setPhotoPath(System.getProperty("java.io.tmpdir") + "/");
         PhotoResourceServiceImpl service = new PhotoResourceServiceImpl(new StubHttpPhotoService(map), seenConfig);
         // 断言返回 null
-        Assert.assertNull(service.photoIdToInputStream(1));
+        Assertions.assertNull(service.photoIdToInputStream(1));
     }
 
     /**
@@ -77,7 +79,7 @@ public class PhotoResourceServiceImplTest {
         };
         PhotoResourceServiceImpl service = new PhotoResourceServiceImpl(throwingService, new SeenConfig());
         // 断言吞掉异常并返回 null
-        Assert.assertNull(service.photoIdToInputStream(1));
+        Assertions.assertNull(service.photoIdToInputStream(1));
     }
 
     /**
@@ -100,8 +102,8 @@ public class PhotoResourceServiceImplTest {
             PhotoResourceServiceImpl service = new PhotoResourceServiceImpl(new StubHttpPhotoService(map), seenConfig);
             // 读取并断言文件内容
             try (InputStream inputStream = service.photoIdToInputStream(1)) {
-                Assert.assertNotNull(inputStream);
-                Assert.assertEquals(inputStream.readAllBytes(), new byte[]{1, 2, 3});
+                Assertions.assertNotNull(inputStream);
+                Assertions.assertArrayEquals(new byte[]{1, 2, 3}, inputStream.readAllBytes());
             }
         } finally {
             // 清理临时文件

@@ -1,13 +1,17 @@
 package io.github.seenings.chat.controller;
 
+import org.junit.jupiter.api.TestInstance;
+import java.util.stream.Stream;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.testng.Assert;
-import org.testng.annotations.DataProvider;
-import org.testng.annotations.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.api.Test;
 
 import io.github.seenings.article.enumeration.ContentType;
 import io.github.seenings.chat.http.HttpChatHistoryService;
@@ -23,6 +27,7 @@ import io.github.seenings.text.http.HttpTextService;
  *
  * @author 池老师
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class ChatUserControllerTest {
 
     /**
@@ -155,16 +160,15 @@ public class ChatUserControllerTest {
      *
      * @return 空白消息测试数据
      */
-    @DataProvider(name = "blankContents")
-    public Object[][] blankContents() {
+    static Stream<Arguments> blankContents() {
         // 覆盖 null 请求体、null 正文、空串、空格与制表换行空白
-        return new Object[][]{
-                {null},
-                {new SingleContent(null)},
-                {new SingleContent("")},
-                {new SingleContent("   ")},
-                {new SingleContent("\t\n ")}
-        };
+        return Stream.of(
+                Arguments.of((Object) null),
+                Arguments.of(new SingleContent(null)),
+                Arguments.of(new SingleContent("")),
+                Arguments.of(new SingleContent("   ")),
+                Arguments.of(new SingleContent("\t\n "))
+        );
     }
 
     /**
@@ -172,7 +176,8 @@ public class ChatUserControllerTest {
      *
      * @param content 待测请求体
      */
-    @Test(dataProvider = "blankContents")
+    @ParameterizedTest
+    @MethodSource("blankContents")
     public void sendBlankMessageShouldFailAndNotPersist(SingleContent content) {
         // 构造带桩依赖的控制器
         StubTextService textService = new StubTextService();
@@ -185,12 +190,12 @@ public class ChatUserControllerTest {
         R<Integer> result = controller.sendChatTextMessage(content, 10000009L, 10000010L);
 
         // 校验返回失败码与提示，且所有下游服务均未被调用
-        Assert.assertEquals(result.getCode(), StatusCode.ERROR.getCode());
-        Assert.assertEquals(result.getMsg(), "聊天消息不能为空");
-        Assert.assertNull(result.getData());
-        Assert.assertEquals(textService.saveCount, 0);
-        Assert.assertEquals(historyService.addCount, 0);
-        Assert.assertEquals(pushService.sendCount, 0);
+        Assertions.assertEquals(result.getCode(), StatusCode.ERROR.getCode());
+        Assertions.assertEquals(result.getMsg(), "聊天消息不能为空");
+        Assertions.assertNull(result.getData());
+        Assertions.assertEquals(textService.saveCount, 0);
+        Assertions.assertEquals(historyService.addCount, 0);
+        Assertions.assertEquals(pushService.sendCount, 0);
     }
 
     /**
@@ -209,15 +214,15 @@ public class ChatUserControllerTest {
         R<Integer> result = controller.sendChatTextMessage(new SingleContent("  你好  "), 10000009L, 10000010L);
 
         // 校验保存正文已 trim、历史类型与收发双方正确、推送成功
-        Assert.assertEquals(result.getCode(), StatusCode.SUCCESS.getCode());
-        Assert.assertEquals(result.getData(), Integer.valueOf(27));
-        Assert.assertEquals(textService.saveCount, 1);
-        Assert.assertEquals(textService.savedText, "你好");
-        Assert.assertEquals(historyService.addCount, 1);
-        Assert.assertEquals(historyService.contentType, ContentType.TEXT);
-        Assert.assertEquals(historyService.fromUserId, Long.valueOf(10000010L));
-        Assert.assertEquals(historyService.toUserId, Long.valueOf(10000009L));
-        Assert.assertEquals(pushService.sendCount, 1);
-        Assert.assertEquals(pushService.pushedId, Integer.valueOf(27));
+        Assertions.assertEquals(result.getCode(), StatusCode.SUCCESS.getCode());
+        Assertions.assertEquals(result.getData(), Integer.valueOf(27));
+        Assertions.assertEquals(textService.saveCount, 1);
+        Assertions.assertEquals(textService.savedText, "你好");
+        Assertions.assertEquals(historyService.addCount, 1);
+        Assertions.assertEquals(historyService.contentType, ContentType.TEXT);
+        Assertions.assertEquals(historyService.fromUserId, Long.valueOf(10000010L));
+        Assertions.assertEquals(historyService.toUserId, Long.valueOf(10000009L));
+        Assertions.assertEquals(pushService.sendCount, 1);
+        Assertions.assertEquals(pushService.pushedId, Integer.valueOf(27));
     }
 }

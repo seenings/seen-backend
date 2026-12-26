@@ -1,5 +1,6 @@
 package io.github.seenings.photo.service.impl;
 
+import org.junit.jupiter.api.TestInstance;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
@@ -13,10 +14,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
-import org.testng.Assert;
-import org.testng.annotations.AfterMethod;
-import org.testng.annotations.BeforeMethod;
-import org.testng.annotations.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import cn.hutool.core.io.FileUtil;
 import io.github.seenings.common.exception.SeenRuntimeException;
@@ -34,6 +35,7 @@ import io.github.seenings.time.component.NowComponent;
  *
  * @author 池老师
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class PhotoChunkUploadServiceImplTest {
 
     /** 测试用临时根目录 */
@@ -65,7 +67,7 @@ public class PhotoChunkUploadServiceImplTest {
      *
      * @throws IOException 创建临时目录失败
      */
-    @BeforeMethod
+    @BeforeEach
     public void setUp() throws IOException {
         // 创建独立临时目录，避免用例间相互影响
         tempRoot = Files.createTempDirectory("seen-photo-chunk-test-");
@@ -91,7 +93,7 @@ public class PhotoChunkUploadServiceImplTest {
     /**
      * 每个用例后清理临时目录。
      */
-    @AfterMethod
+    @AfterEach
     public void tearDown() {
         // 递归删除临时目录
         FileUtil.del(tempRoot.toFile());
@@ -105,13 +107,13 @@ public class PhotoChunkUploadServiceImplTest {
         // 使用默认分片大小初始化 5MB 文件
         ChunkUploadInitResult result = service.init(1L, new ChunkUploadInitParam("a.jpg", 5L * 1024 * 1024, null));
         // 上传标识应为 32 位十六进制
-        Assert.assertNotNull(result.uploadId());
-        Assert.assertEquals(result.uploadId().length(), 32);
+        Assertions.assertNotNull(result.uploadId());
+        Assertions.assertEquals(result.uploadId().length(), 32);
         // 分片大小与分片数应符合预期：5MB / 512KB = 10 片
-        Assert.assertEquals(result.chunkSize(), (int) PhotoChunkUploadConstant.DEFAULT_CHUNK_SIZE);
-        Assert.assertEquals(result.chunkCount(), 10);
+        Assertions.assertEquals(result.chunkSize(), (int) PhotoChunkUploadConstant.DEFAULT_CHUNK_SIZE);
+        Assertions.assertEquals(result.chunkCount(), 10);
         // 新会话没有已上传分片
-        Assert.assertTrue(result.uploadedChunkIndexes().isEmpty());
+        Assertions.assertTrue(result.uploadedChunkIndexes().isEmpty());
     }
 
     /**
@@ -121,10 +123,10 @@ public class PhotoChunkUploadServiceImplTest {
     public void shouldClampChunkSize() {
         // 过小的分片大小提升到下限
         ChunkUploadInitResult min = service.init(1L, new ChunkUploadInitParam("a.jpg", 10L, 1));
-        Assert.assertEquals(min.chunkSize(), (int) PhotoChunkUploadConstant.MIN_CHUNK_SIZE);
+        Assertions.assertEquals(min.chunkSize(), (int) PhotoChunkUploadConstant.MIN_CHUNK_SIZE);
         // 过大的分片大小压低到上限
         ChunkUploadInitResult max = service.init(1L, new ChunkUploadInitParam("a.jpg", 10L, 100 * 1024 * 1024));
-        Assert.assertEquals(max.chunkSize(), (int) PhotoChunkUploadConstant.MAX_CHUNK_SIZE);
+        Assertions.assertEquals(max.chunkSize(), (int) PhotoChunkUploadConstant.MAX_CHUNK_SIZE);
     }
 
     /**
@@ -161,31 +163,31 @@ public class PhotoChunkUploadServiceImplTest {
         }
         // 按 512KB 分片初始化，3MB+123 字节应分成 7 片
         ChunkUploadInitResult init = service.init(1L, new ChunkUploadInitParam("我的照片.jpg", (long) data.length, 512 * 1024));
-        Assert.assertEquals(init.chunkSize(), 512 * 1024);
-        Assert.assertEquals(init.chunkCount(), 7);
+        Assertions.assertEquals(init.chunkSize(), 512 * 1024);
+        Assertions.assertEquals(init.chunkCount(), 7);
         // 逐个上传分片
         for (int index = 0; index < init.chunkCount(); index++) {
             int start = index * init.chunkSize();
             int end = Math.min(start + init.chunkSize(), data.length);
             boolean ok = service.uploadChunk(1L, init.uploadId(), index, new ByteArrayInputStream(data, start, end - start), end - start);
-            Assert.assertTrue(ok);
+            Assertions.assertTrue(ok);
         }
         // 合并分片应返回照片ID
         Integer photoId = service.merge(1L, init.uploadId());
-        Assert.assertEquals(photoId, Integer.valueOf(101));
+        Assertions.assertEquals(photoId, Integer.valueOf(101));
         // 对象存储只应上传一次，对象名包含日期与清洗后的文件名
-        Assert.assertEquals(storageObjects.size(), 1);
+        Assertions.assertEquals(storageObjects.size(), 1);
         String objectName = storageObjects.get(0);
-        Assert.assertTrue(objectName.startsWith("20261223-"));
-        Assert.assertTrue(objectName.endsWith("-我的照片.jpg"));
-        Assert.assertEquals(storageSizes.get(0).longValue(), (long) data.length);
+        Assertions.assertTrue(objectName.startsWith("20261223-"));
+        Assertions.assertTrue(objectName.endsWith("-我的照片.jpg"));
+        Assertions.assertEquals(storageSizes.get(0).longValue(), (long) data.length);
         // 本地落盘文件内容应与原始文件一致
-        Assert.assertEquals(Files.readAllBytes(storageFiles.get(0)), data);
+        Assertions.assertArrayEquals(data, Files.readAllBytes(storageFiles.get(0)));
         // 照片记录应写入当前用户与对象路径
-        Assert.assertEquals(httpPhotoService.lastUserId, Long.valueOf(1L));
-        Assert.assertEquals(httpPhotoService.lastPath, objectName);
+        Assertions.assertEquals(httpPhotoService.lastUserId, Long.valueOf(1L));
+        Assertions.assertEquals(httpPhotoService.lastPath, objectName);
         // 合并成功后临时分片目录应被清理
-        Assert.assertFalse(Files.exists(tempRoot.resolve(".photo-chunk").resolve(init.uploadId())));
+        Assertions.assertFalse(Files.exists(tempRoot.resolve(".photo-chunk").resolve(init.uploadId())));
     }
 
     /**
@@ -195,7 +197,7 @@ public class PhotoChunkUploadServiceImplTest {
     public void shouldRejectMergeWhenChunkMissing() {
         // 3MB 文件按默认 512KB 分片分成 6 片，只上传第 0 片
         ChunkUploadInitResult init = service.init(1L, new ChunkUploadInitParam("a.jpg", 3L * 1024 * 1024, null));
-        Assert.assertEquals(init.chunkCount(), 6);
+        Assertions.assertEquals(init.chunkCount(), 6);
         service.uploadChunk(1L, init.uploadId(), 0, new ByteArrayInputStream(new byte[512 * 1024]), 512 * 1024);
         // 合并时提示缺少第 1 至第 5 片
         assertSeenRuntime(() -> service.merge(1L, init.uploadId()), "分片不完整，缺少分片：[1, 2, 3, 4, 5]");
@@ -253,7 +255,7 @@ public class PhotoChunkUploadServiceImplTest {
         assertSeenRuntime(() -> service.merge(1L, init.uploadId()), "文件合并大小与原文件不一致");
         // 照片目录下不应残留未完成的文件
         try (Stream<Path> files = Files.walk(photoRoot)) {
-            Assert.assertEquals(files.filter(Files::isRegularFile).count(), 0L);
+            Assertions.assertEquals(files.filter(Files::isRegularFile).count(), 0L);
         }
     }
 
@@ -292,11 +294,11 @@ public class PhotoChunkUploadServiceImplTest {
     @Test
     public void shouldSanitizeFileName() {
         // Unix 路径穿越只保留文件名
-        Assert.assertEquals(PhotoChunkUploadUtils.sanitizeFileName("../../etc/passwd"), "passwd");
+        Assertions.assertEquals(PhotoChunkUploadUtils.sanitizeFileName("../../etc/passwd"), "passwd");
         // Windows 路径只保留文件名
-        Assert.assertEquals(PhotoChunkUploadUtils.sanitizeFileName("C:\\Users\\a\\照片.jpg"), "照片.jpg");
+        Assertions.assertEquals(PhotoChunkUploadUtils.sanitizeFileName("C:\\Users\\a\\照片.jpg"), "照片.jpg");
         // 非法字符替换为下划线
-        Assert.assertEquals(PhotoChunkUploadUtils.sanitizeFileName("a:b*c?.jpg"), "a_b_c_.jpg");
+        Assertions.assertEquals(PhotoChunkUploadUtils.sanitizeFileName("a:b*c?.jpg"), "a_b_c_.jpg");
         // 空白文件名
         assertSeenRuntime(() -> PhotoChunkUploadUtils.sanitizeFileName(" "), "文件名不能为空");
         // 相对路径特殊名
@@ -319,7 +321,7 @@ public class PhotoChunkUploadServiceImplTest {
         // 初始化新会话触发清理
         service.init(1L, new ChunkUploadInitParam("a.jpg", 10L, null));
         // 过期目录应被删除
-        Assert.assertFalse(Files.exists(expiredDir));
+        Assertions.assertFalse(Files.exists(expiredDir));
     }
 
     /**
@@ -331,10 +333,10 @@ public class PhotoChunkUploadServiceImplTest {
     private static void assertSeenRuntime(Runnable action, String expectedMessage) {
         try {
             action.run();
-            Assert.fail("应抛出业务异常：" + expectedMessage);
+            Assertions.fail("应抛出业务异常：" + expectedMessage);
         } catch (SeenRuntimeException e) {
             // 异常消息应包含期望的中文提示
-            Assert.assertTrue(e.getMessage().contains(expectedMessage), "异常信息不符：" + e.getMessage());
+            Assertions.assertTrue(e.getMessage().contains(expectedMessage), "异常信息不符：" + e.getMessage());
         }
     }
 

@@ -1,5 +1,6 @@
 package io.github.seenings.file.controller;
 
+import org.junit.jupiter.api.TestInstance;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -7,8 +8,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.testng.Assert;
-import org.testng.annotations.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import io.github.seenings.file.service.ImageCompressService;
 import io.github.seenings.file.service.PhotoResourceService;
@@ -18,6 +19,7 @@ import io.github.seenings.file.service.PhotoResourceService;
  *
  * @author 池老师
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class FileContentControllerTest {
 
     /** 测试用图片字节内容 */
@@ -33,7 +35,7 @@ public class FileContentControllerTest {
         // 调用原图接口
         ResponseEntity<?> response = controller.photoIdToResources(1);
         // 断言返回 404 而不是 500
-        Assert.assertEquals(response.getStatusCode(), HttpStatus.NOT_FOUND);
+        Assertions.assertEquals(response.getStatusCode(), HttpStatus.NOT_FOUND);
     }
 
     /**
@@ -46,7 +48,7 @@ public class FileContentControllerTest {
         // 调用压缩图接口
         ResponseEntity<?> response = controller.photoIdToResourcesByCompress(1);
         // 断言返回 404
-        Assert.assertEquals(response.getStatusCode(), HttpStatus.NOT_FOUND);
+        Assertions.assertEquals(response.getStatusCode(), HttpStatus.NOT_FOUND);
     }
 
     /**
@@ -66,8 +68,8 @@ public class FileContentControllerTest {
         // 调用压缩图接口
         ResponseEntity<?> response = controller.photoIdToResourcesByCompress(1);
         // 断言返回成功
-        Assert.assertEquals(response.getStatusCode(), HttpStatus.OK);
-        Assert.assertNotNull(response.getBody());
+        Assertions.assertEquals(response.getStatusCode(), HttpStatus.OK);
+        Assertions.assertNotNull(response.getBody());
     }
 
     /**
@@ -85,7 +87,7 @@ public class FileContentControllerTest {
         // 调用压缩图接口
         ResponseEntity<?> response = controller.photoIdToResourcesByCompress(1);
         // 断言返回 404
-        Assert.assertEquals(response.getStatusCode(), HttpStatus.NOT_FOUND);
+        Assertions.assertEquals(response.getStatusCode(), HttpStatus.NOT_FOUND);
     }
 
     /**
@@ -100,8 +102,8 @@ public class FileContentControllerTest {
         // 调用压缩图接口
         ResponseEntity<?> response = controller.photoIdToResourcesByCompress(1);
         // 断言兜底返回原图
-        Assert.assertEquals(response.getStatusCode(), HttpStatus.OK);
-        Assert.assertNotNull(response.getBody());
+        Assertions.assertEquals(response.getStatusCode(), HttpStatus.OK);
+        Assertions.assertNotNull(response.getBody());
     }
 
     /**
@@ -119,6 +121,6 @@ public class FileContentControllerTest {
         // 调用压缩图接口
         ResponseEntity<?> response = controller.photoIdToResourcesByCompress(1);
         // 断言返回 204
-        Assert.assertEquals(response.getStatusCode(), HttpStatus.NO_CONTENT);
+        Assertions.assertEquals(response.getStatusCode(), HttpStatus.NO_CONTENT);
     }
 }

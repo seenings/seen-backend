@@ -1,5 +1,6 @@
 package io.github.seenings.voice;
 
+import org.junit.jupiter.api.TestInstance;
 import io.github.seenings.common.model.R;
 import io.github.seenings.info.entity.Info;
 import io.github.seenings.info.service.impl.InfoServiceImpl;
@@ -12,25 +13,26 @@ import io.github.seenings.voice.service.impl.VoiceServiceImpl;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
-import org.testng.annotations.AfterClass;
-import org.testng.annotations.BeforeClass;
-import org.testng.annotations.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.util.Map;
 import java.util.Set;
 
-import static org.testng.Assert.assertEquals;
-import static org.testng.Assert.assertNotNull;
-import static org.testng.Assert.assertNull;
-import static org.testng.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 验证 seen-service 的 voice / login / info 持久化层切换到 jOOQ 后逻辑一致。
  *
  * @author 池老师
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class VoiceLoginInfoJooqTest {
 
     private Connection connection;
@@ -56,7 +58,7 @@ public class VoiceLoginInfoJooqTest {
         }
     };
 
-    @BeforeClass
+    @BeforeAll
     public void setUp() throws Exception {
         connection = DriverManager.getConnection(
                 "jdbc:h2:mem:voicedb;DB_CLOSE_DELAY=-1;MODE=MySQL", "sa", "");
@@ -85,7 +87,7 @@ public class VoiceLoginInfoJooqTest {
                 null);
     }
 
-    @AfterClass(alwaysRun = true)
+    @AfterAll
     public void tearDown() throws Exception {
         if (connection != null) {
             connection.close();

@@ -1,5 +1,7 @@
 package io.github.seenings.info.controller;
 
+import org.junit.jupiter.api.TestInstance;
+import java.util.stream.Stream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.util.Arrays;
@@ -9,9 +11,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.testng.Assert;
-import org.testng.annotations.DataProvider;
-import org.testng.annotations.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.api.Test;
 
 import io.github.seenings.chat.model.UserChatInfo;
 import io.github.seenings.common.model.R;
@@ -27,6 +31,7 @@ import io.github.seenings.info.service.InfoService;
  *
  * @author 池老师
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class UserInfoIdValidationTest {
 
     /**
@@ -34,15 +39,14 @@ public class UserInfoIdValidationTest {
      *
      * @return 非法用户ID集合
      */
-    @DataProvider(name = "invalidUserIds")
-    public Object[][] invalidUserIds() {
+    static Stream<Arguments> invalidUserIds() {
         // 模拟前端 pageUserId 缺失时 Number(undefined) 序列化成的 [null]
-        return new Object[][]{
-                {new HashSet<>(Arrays.asList((Long) null))},
-                {new HashSet<>(Arrays.asList(10000009L, null))},
-                {new HashSet<>(Arrays.asList(0L))},
-                {new HashSet<>(Arrays.asList(-1L))}
-        };
+        return Stream.of(
+                Arguments.of(new HashSet<>(Arrays.asList((Long) null))),
+                Arguments.of(new HashSet<>(Arrays.asList(10000009L, null))),
+                Arguments.of(new HashSet<>(Arrays.asList(0L))),
+                Arguments.of(new HashSet<>(Arrays.asList(-1L)))
+        );
     }
 
     /**
@@ -51,13 +55,13 @@ public class UserInfoIdValidationTest {
     @Test
     public void hasInvalidShouldDetectNullOrNonPositive() {
         // null 集合与空集合均视为无非法元素
-        Assert.assertFalse(UserIds.hasInvalid(null));
-        Assert.assertFalse(UserIds.hasInvalid(Collections.emptySet()));
-        Assert.assertFalse(UserIds.hasInvalid(Set.of(10000009L)));
+        Assertions.assertFalse(UserIds.hasInvalid(null));
+        Assertions.assertFalse(UserIds.hasInvalid(Collections.emptySet()));
+        Assertions.assertFalse(UserIds.hasInvalid(Set.of(10000009L)));
         // 含 null、0、负数均视为非法
-        Assert.assertTrue(UserIds.hasInvalid(new HashSet<>(Arrays.asList((Long) null))));
-        Assert.assertTrue(UserIds.hasInvalid(Set.of(0L)));
-        Assert.assertTrue(UserIds.hasInvalid(Set.of(-1L)));
+        Assertions.assertTrue(UserIds.hasInvalid(new HashSet<>(Arrays.asList((Long) null))));
+        Assertions.assertTrue(UserIds.hasInvalid(Set.of(0L)));
+        Assertions.assertTrue(UserIds.hasInvalid(Set.of(-1L)));
     }
 
     /**
@@ -66,7 +70,8 @@ public class UserInfoIdValidationTest {
      * @param userIds 非法用户ID集合
      * @throws Exception 反射注入失败
      */
-    @Test(dataProvider = "invalidUserIds")
+    @ParameterizedTest
+    @MethodSource("invalidUserIds")
     public void infoControllerShouldRejectInvalidUserIds(Set<Long> userIds) throws Exception {
         // 不注入任何下游依赖：若非法ID未被拦截，将触发 NullPointerException 或下游异常
         InfoController controller = newController(InfoController.class);
@@ -113,9 +118,9 @@ public class UserInfoIdValidationTest {
         // 查询不存在的用户ID
         R<Map<Long, UserIntroduceInfo>> result = controller.userIdToUserIntroduceInfo(Set.of(99999999L));
         // 断言正常透传且不抛 500，结果为空 Map
-        Assert.assertEquals(result.getCode(), StatusCode.SUCCESS.getCode());
-        Assert.assertNotNull(result.getData());
-        Assert.assertTrue(result.getData().isEmpty());
+        Assertions.assertEquals(result.getCode(), StatusCode.SUCCESS.getCode());
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertTrue(result.getData().isEmpty());
     }
 
     /**
@@ -142,17 +147,17 @@ public class UserInfoIdValidationTest {
         SelfInfoController controller = newController(SelfInfoController.class);
         // 非法ID返回用户不存在业务错误
         R<Boolean> nullResult = controller.checkSelf(null, 10000010L);
-        Assert.assertEquals(nullResult.getCode(), StatusCode.ERROR.getCode());
-        Assert.assertEquals(nullResult.getMsg(), "用户不存在");
+        Assertions.assertEquals(nullResult.getCode(), StatusCode.ERROR.getCode());
+        Assertions.assertEquals(nullResult.getMsg(), "用户不存在");
         R<Boolean> zeroResult = controller.checkSelf(0L, 10000010L);
-        Assert.assertEquals(zeroResult.getCode(), StatusCode.ERROR.getCode());
+        Assertions.assertEquals(zeroResult.getCode(), StatusCode.ERROR.getCode());
         // 合法ID仍按相等比较返回
         R<Boolean> selfResult = controller.checkSelf(10000010L, 10000010L);
-        Assert.assertEquals(selfResult.getCode(), StatusCode.SUCCESS.getCode());
-        Assert.assertTrue(selfResult.getData());
+        Assertions.assertEquals(selfResult.getCode(), StatusCode.SUCCESS.getCode());
+        Assertions.assertTrue(selfResult.getData());
         R<Boolean> otherResult = controller.checkSelf(10000009L, 10000010L);
-        Assert.assertEquals(otherResult.getCode(), StatusCode.SUCCESS.getCode());
-        Assert.assertFalse(otherResult.getData());
+        Assertions.assertEquals(otherResult.getCode(), StatusCode.SUCCESS.getCode());
+        Assertions.assertFalse(otherResult.getData());
     }
 
     /**
@@ -162,9 +167,9 @@ public class UserInfoIdValidationTest {
      */
     private static void assertError(R<?> result) {
         // 非法ID应返回 code=0 且提示用户ID不能为空
-        Assert.assertEquals(result.getCode(), StatusCode.ERROR.getCode());
-        Assert.assertEquals(result.getMsg(), "用户ID不能为空");
-        Assert.assertNull(result.getData());
+        Assertions.assertEquals(result.getCode(), StatusCode.ERROR.getCode());
+        Assertions.assertEquals(result.getMsg(), "用户ID不能为空");
+        Assertions.assertNull(result.getData());
     }
 
     /**
@@ -174,9 +179,9 @@ public class UserInfoIdValidationTest {
      */
     private static void assertEmpty(R<? extends Map<Long, ?>> result) {
         // 空集合应返回成功且空 Map
-        Assert.assertEquals(result.getCode(), StatusCode.SUCCESS.getCode());
-        Assert.assertNotNull(result.getData());
-        Assert.assertTrue(result.getData().isEmpty());
+        Assertions.assertEquals(result.getCode(), StatusCode.SUCCESS.getCode());
+        Assertions.assertNotNull(result.getData());
+        Assertions.assertTrue(result.getData().isEmpty());
     }
 
     /**
