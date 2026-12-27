@@ -13,9 +13,15 @@
     <artifactId>seen-backend</artifactId>
     <name>seen-backend</name>
     <packaging>pom</packaging>
-    <version>0.1.112</version>
+    <version>0.1.113</version>
     <properties>
         <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
+        <!-- Bouncy Castle 版本：覆盖 Spring Cloud 传递的 1.86，修复 CVE-2026-103605 等漏洞（要求 1.87+） -->
+        <bouncycastle.version>1.87</bouncycastle.version>
+        <!-- Commons Codec 版本：覆盖 Spring Boot BOM 管理的 1.22.1，修复 CVE-2026-119078（Critical 9.1）与 CVE-2026-124077（Medium） -->
+        <commons-codec.version>1.23.0</commons-codec.version>
+        <!-- Guava 版本：覆盖 Curator 传递的 32.0.0-jre，修复 GHSA-xxph-c9ww-hj94（High）反序列化漏洞 -->
+        <guava.version>33.8.0-jre</guava.version>
         <hutool-all.version>5.8.48</hutool-all.version>
         <java.version>25</java.version>
         <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
@@ -34,6 +40,8 @@
         <spring-cloud.version>2026.0.1</spring-cloud.version>
         <springdoc-openapi.version>3.3.1</springdoc-openapi.version>
         <therapi-runtime-javadoc.version>0.16.0</therapi-runtime-javadoc.version>
+        <!-- ZooKeeper 版本：覆盖 Curator 5.9.0 默认的 3.9.3，修复 GHSA-7xrh-hqfc-g7qr / GHSA-crhr-qqj8-rpxc（High）等漏洞 -->
+        <zookeeper.version>3.9.7</zookeeper.version>
         <zxing.version>3.6.0</zxing.version>
     </properties>
     <dependencyManagement>
@@ -112,6 +120,30 @@
                 <version>${poi.version}</version>
             </dependency>
 
+            <!-- ZooKeeper 显式版本管理：优先级高于 Curator 传递的 3.9.3，用于修复已知 High 级漏洞 -->
+            <dependency>
+                <groupId>org.apache.zookeeper</groupId>
+                <artifactId>zookeeper</artifactId>
+                <version>${zookeeper.version}</version>
+            </dependency>
+            <!-- Bouncy Castle 显式版本管理：覆盖 Spring Cloud 5.1.1 传递的 1.86，修复 CVE-2026-103605 / 103612 / 103617 / 103611 / 103616 / 103613 / 103614 -->
+            <dependency>
+                <groupId>org.bouncycastle</groupId>
+                <artifactId>bcprov-jdk18on</artifactId>
+                <version>${bouncycastle.version}</version>
+            </dependency>
+            <!-- Commons Codec 显式版本管理：优先级高于 Spring Boot BOM 的 1.22.1，修复 CVE-2026-119078 / CVE-2026-124077 -->
+            <dependency>
+                <groupId>commons-codec</groupId>
+                <artifactId>commons-codec</artifactId>
+                <version>${commons-codec.version}</version>
+            </dependency>
+            <!-- Guava 显式版本管理：优先级高于 Curator 传递的 32.0.0-jre，修复 High 级反序列化漏洞 -->
+            <dependency>
+                <groupId>com.google.guava</groupId>
+                <artifactId>guava</artifactId>
+                <version>${guava.version}</version>
+            </dependency>
             <!--import 从前往后引用-->
             <dependency>
                 <groupId>org.springframework.cloud</groupId>

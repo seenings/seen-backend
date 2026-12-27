@@ -66,9 +66,7 @@ public class TwoChatSseController {
         AtomicBoolean running = new AtomicBoolean(true);
 
         // 回调：客户端断开 / 超时 / 异常，停止循环
-        sseEmitter.onCompletion(() -> {
-            running.set(false);
-        });
+        sseEmitter.onCompletion(() -> running.set(false));
         sseEmitter.onTimeout(() -> {
             running.set(false);
             sseEmitter.complete();
