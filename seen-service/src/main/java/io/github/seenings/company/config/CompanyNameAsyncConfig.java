@@ -2,6 +2,7 @@ package io.github.seenings.company.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -23,7 +24,9 @@ public class CompanyNameAsyncConfig {
      *
      * @return 专用线程池执行器
      */
+    // 标注 @Primary 作为默认执行器，避免容器内同时存在 taskScheduler 时无法推断默认异步执行器
     @Bean(name = "companyPersistExecutor")
+    @Primary
     public Executor companyPersistExecutor() {
         // 创建线程池任务执行器
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
