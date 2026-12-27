@@ -36,6 +36,16 @@ spring:
     validate-on-migrate: true
 # 大模型配置（OpenAI 兼容端点，默认走本机 Ollama；保留 ARK_AI_* 环境变量名兼容旧部署，线上见 D:\Users\CXH\data\secret\.env.secret.txt）
 seen:
+  # 公司名称词库配置：每周抓取企业热搜榜写入 Redis 与 MySQL，用户输入公司名同步写 Redis 并异步落库
+  company-config:
+    hot-refresh-enabled: ${SEEN_COMPANY_HOT_REFRESH_ENABLED:true}
+    hot-list-url: ${SEEN_COMPANY_HOT_LIST_URL:https://www.gsxt.gov.cn/corp-query-entprise-info-hot-search-list.html?province=100000}
+    hot-refresh-cron: ${SEEN_COMPANY_HOT_REFRESH_CRON:0 0 3 * * MON}
+    cache-ttl-seconds: ${SEEN_COMPANY_CACHE_TTL_SECONDS:691200}
+    suggest-limit: ${SEEN_COMPANY_SUGGEST_LIMIT:10}
+    fetch-timeout-seconds: ${SEEN_COMPANY_FETCH_TIMEOUT_SECONDS:15}
+    fetch-retry-times: ${SEEN_COMPANY_FETCH_RETRY_TIMES:3}
+    fetch-retry-interval-millis: ${SEEN_COMPANY_FETCH_RETRY_INTERVAL_MILLIS:1500}
   # 邮箱验证码配置：默认开启；本地/测试可置 mock-enabled=true 仅输出日志不真实发信
   mail-config:
     enabled: ${SEEN_MAIL_ENABLED:true}
