@@ -14,6 +14,7 @@ import io.github.seenings.info.http.UserController;
 import io.github.seenings.login.entity.SmsCode;
 import io.github.seenings.login.service.ISmsCodeService;
 import io.github.seenings.login.service.SendSmsService;
+import io.github.seenings.sys.config.SeenConfig;
 import io.github.seenings.sys.constant.PublicConstant;
 import io.github.seenings.task.api.DoTaskApi;
 import jakarta.servlet.http.HttpServletResponse;
@@ -33,6 +34,11 @@ public class PhoneController {
     ISmsCodeService iSmsCodeService;
 
     SendSmsService sendSmsService;
+
+    /**
+     * 全局配置：读取短信验证码功能开关
+     */
+    SeenConfig seenConfig;
 
     /**
      * 用户信息
@@ -88,12 +94,25 @@ public class PhoneController {
         return ResUtils.ok(userId, "登录成功");
     }
 
-    //        phone: this.phone,
+    /**
+     * 发送短信验证码：默认关闭短信验证码功能时直接返回错误提示。
+     *
+     * @param phone 接收手机号
+     * @return 验证码 ID
+     */
     @PostMapping("send-code")
     public R<Integer> sendCode(@RequestParam String phone) {
-        // 生成验证码id
-        int smsId = sendSmsService.generateCode(phone);
-        // 返回验证码id给客户端，保证验证码id和code的一一映射关系
-        return ResUtils.ok(smsId, "发送验证码成功");
+        // 功能默认关闭：前端不展示验证码入口，接口也明确拒绝，保证手机号直接登录
+        if (!seenConfig.getSmsConfig().isEnabled()) {
+            return ResUtils.error("短信验证码登录未开启");
+        }
+        try {
+            // 生成验证码并调用短信服务商下发，返回验证码 ID 供登录校验
+            int smsId = sendSmsService.generateCode(phone);
+            return ResUtils.ok(smsId, "发送验证码成功");
+        } catch (IllegalStateException e) {
+            // 参数、频率、额度或发送失败：将业务提示原样返回前端
+            return ResUtils.error(e.getMessage());
+        }
     }
 }

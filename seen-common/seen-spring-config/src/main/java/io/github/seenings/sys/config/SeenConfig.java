@@ -3,6 +3,7 @@ package io.github.seenings.sys.config;
 import io.github.seenings.common.model.EnvConfig;
 import io.github.seenings.common.model.PathConfig;
 import io.github.seenings.sys.model.SeenMinioConfig;
+import io.github.seenings.sys.model.SeenSmsConfig;
 import lombok.Data;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -33,5 +34,11 @@ public class SeenConfig {
      */
     @NestedConfigurationProperty
     private SeenMinioConfig seenMinioConfig = new SeenMinioConfig();
+
+    /**
+     * 短信验证码配置（默认关闭，关闭时直接手机号登录）
+     */
+    @NestedConfigurationProperty
+    private SeenSmsConfig smsConfig = new SeenSmsConfig();
 }
 

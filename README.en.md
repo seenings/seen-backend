@@ -75,6 +75,13 @@ Unless a feature cannot be implemented before launch, the existing technical arc
 
 When deploying middleware on an intranet, access control is enforced through custom announced domain names + ports.
 
+### 5.6 SMS Verification Login Rules
+
+1. SMS verification is disabled by default: `seen.sms-config.enabled` defaults to `false`, login validation passes directly (phone-only login) and the send-code endpoint returns "短信验证码登录未开启"; enable verification-code login for launch by setting `SEEN_SMS_ENABLED=true` and the Aliyun SMS parameters in the deployment environment, with no code changes;
+2. Aliyun SMS implementation: the `SmsSender` interface plus `AliyunSmsSender` (calls `SendSms` 2017-05-25 with HMAC-SHA1 RPC signing and form POST); settings `seen.sms-config.access-key-id / access-key-secret / sign-name / template-code / endpoint / region-id` map to environment variables `ALIYUN_SMS_ACCESS_KEY_ID / ALIYUN_SMS_ACCESS_KEY_SECRET / ALIYUN_SMS_SIGN_NAME / ALIYUN_SMS_TEMPLATE_CODE / ALIYUN_SMS_ENDPOINT / ALIYUN_SMS_REGION_ID`, and the template variable is fixed to `code`; secrets stay in backend configuration only and are never exposed to the frontend or written to logs;
+3. When enabled, a 6-digit code is generated with `SecureRandom`, valid for 5 minutes (`expire-seconds`), sendable at most once per 60 seconds per phone (`send-interval-seconds`), capped at 10 sends per phone per day (`daily-limit`), and generating a new code immediately invalidates the previous one; validation checks phone + `smsId` + code + not expired + unused, marks the code used on success to prevent replay, and invalidates it after 5 consecutive failures (`max-attempts`); if the provider fails to send, the newly created record is invalidated immediately and the API returns "验证码发送失败，请稍后重试";
+4. Flyway `V5__sms_code_verification.sql` adds `expire_time` (expiry), `used` (used flag), `attempts` (failure count) and the `(phone, update_time)` index to the `sms_code` table; phone numbers are limited to 11-digit mainland China mobile numbers.
+
 ## 6 Native Image (GraalVM Native) Support
 
 The project supports three native build capabilities:

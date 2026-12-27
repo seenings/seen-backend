@@ -6,7 +6,9 @@ import io.github.seenings.info.entity.Info;
 import io.github.seenings.info.service.impl.InfoServiceImpl;
 import io.github.seenings.login.service.impl.SendSmsServiceImpl;
 import io.github.seenings.login.service.impl.SmsCodeServiceImpl;
-import io.github.seenings.sys.service.SysService;
+import io.github.seenings.login.sms.SmsSender;
+import io.github.seenings.sys.config.SeenConfig;
+import io.github.seenings.time.util.SeenTimeUtils;
 import io.github.seenings.voice.controller.VoiceController;
 import io.github.seenings.voice.entity.Voice;
 import io.github.seenings.voice.service.impl.VoiceServiceImpl;
@@ -19,12 +21,16 @@ import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -42,21 +48,22 @@ public class VoiceLoginInfoJooqTest {
     private SmsCodeServiceImpl smsCodeService;
     private SendSmsServiceImpl sendSmsService;
     private InfoServiceImpl infoService;
+    private SeenConfig smsEnabledConfig;
+    private RecordingSmsSender recordingSmsSender;
 
     /**
-     * 生产环境桩：让短信校验走真实数据库分支
+     * 记录发送内容的短信发送器桩：替代真实阿里云调用
      */
-    private final SysService prodSysService = new SysService() {
-        @Override
-        public boolean dev() {
-            return false;
-        }
+    private static class RecordingSmsSender implements SmsSender {
+        private final List<String> phones = new ArrayList<>();
+        private final List<Integer> codes = new ArrayList<>();
 
         @Override
-        public boolean isProd() {
-            return true;
+        public void sendCode(String phone, int code) {
+            phones.add(phone);
+            codes.add(code);
         }
-    };
+    }
 
     @BeforeAll
     public void setUp() throws Exception {
@@ -71,7 +78,9 @@ public class VoiceLoginInfoJooqTest {
                 + "path varchar(2000) not null, name varchar(2000) not null)");
         dsl.execute("create table sms_code (id int auto_increment primary key, phone varchar(20) not null, "
                 + "sms_id int not null, sms_code int not null, "
-                + "update_time timestamp default current_timestamp not null, update_user int default 8888 not null)");
+                + "update_time timestamp default current_timestamp not null, update_user int default 8888 not null, "
+                + "expire_time timestamp default current_timestamp not null, used tinyint default 0 not null, "
+                + "attempts int default 0 not null)");
         dsl.execute("create table user_info (id int auto_increment primary key, user_id bigint not null, "
                 + "name varchar(30) not null, sex tinyint not null, profile_photo_id int not null, "
                 + "create_time timestamp default current_timestamp, "
@@ -80,8 +89,14 @@ public class VoiceLoginInfoJooqTest {
         voiceService = new VoiceServiceImpl(dsl);
         // SeenConfig / NowComponent 仅在 upload 接口使用，CRUD 用例无需真实实例
         voiceController = new VoiceController(voiceService, dsl, null, null);
-        smsCodeService = new SmsCodeServiceImpl(dsl, prodSysService);
-        sendSmsService = new SendSmsServiceImpl(prodSysService, dsl);
+        // 短信验证码开启配置：供校验与生成用例使用（关闭默认配置的用例单独构造）
+        smsEnabledConfig = new SeenConfig();
+        smsEnabledConfig.getSmsConfig().setEnabled(true);
+        // 测试中允许同手机号连续生成，避免发送间隔影响断言
+        smsEnabledConfig.getSmsConfig().setSendIntervalSeconds(0);
+        recordingSmsSender = new RecordingSmsSender();
+        smsCodeService = new SmsCodeServiceImpl(dsl, smsEnabledConfig);
+        sendSmsService = new SendSmsServiceImpl(dsl, recordingSmsSender, smsEnabledConfig);
         // InfoServiceImpl 构造参数较多，仅本用例涉及的 dslContext 需要真实值
         infoService = new InfoServiceImpl(dsl,
                 null, null, null, null, null, null, null, null, null, null,
@@ -217,73 +232,55 @@ public class VoiceLoginInfoJooqTest {
     }
 
     /**
-     * 短信验证码：生产环境下必须命中唯一记录才通过。
+     * 短信验证码：开启短信功能后必须命中未使用、未过期且验证码正确的记录，成功后不可重放。
      */
     @Test
     public void testSmsCodeValidate() {
-        dsl.execute("insert into sms_code (phone, sms_id, sms_code) values (?, ?, ?)",
-                "13800000000", 111111, 222222);
+        // 写入未使用且 5 分钟后过期的验证码记录
+        dsl.execute("insert into sms_code (phone, sms_id, sms_code, expire_time, used, attempts) values (?, ?, ?, ?, 0, 0)",
+                "13800000000", 111111, 222222,
+                Timestamp.valueOf(SeenTimeUtils.nowUtc().plusMinutes(5)));
 
-        assertTrue(smsCodeService.validate("13800000000", 111111, 222222));
         assertTrue(!smsCodeService.validate("13800000000", 111111, 999999), "验证码错误必须校验失败");
         assertTrue(!smsCodeService.validate("13900000000", 111111, 222222), "手机号不符必须校验失败");
+        assertTrue(smsCodeService.validate("13800000000", 111111, 222222));
+        assertTrue(!smsCodeService.validate("13800000000", 111111, 222222), "已使用验证码不可重复校验通过");
     }
 
     /**
-     * 短信验证码：非生产环境直接放行。
+     * 短信验证码：默认关闭功能时直接放行（手机号直接登录）。
      */
     @Test
-    public void testSmsCodeValidateSkipsInNonProd() {
-        SysService devSys = new SysService() {
-            @Override
-            public boolean dev() {
-                return true;
-            }
-
-            @Override
-            public boolean isProd() {
-                return false;
-            }
-        };
-        SmsCodeServiceImpl devService = new SmsCodeServiceImpl(dsl, devSys);
-        assertTrue(devService.validate("unknown", 1, 2));
+    public void testSmsCodeValidateSkippedWhenDisabled() {
+        // 默认 SeenConfig 中 enabled=false，任意输入均放行
+        SmsCodeServiceImpl defaultService = new SmsCodeServiceImpl(dsl, new SeenConfig());
+        assertTrue(defaultService.validate("unknown", 1, 2));
     }
 
     /**
-     * 生成验证码：必须落库并返回 smsId。
-     * <p>非生产环境下验证码固定为 123456，因此用 dev 桩生成，再用 prod 桩校验。</p>
+     * 生成验证码：开启后随机生成、落库并调用短信发送器；默认关闭时拒绝生成。
      */
     @Test
     public void testGenerateSmsCodePersists() {
-        SysService devSys = new SysService() {
-            @Override
-            public boolean dev() {
-                return true;
-            }
-
-            @Override
-            public boolean isProd() {
-                return false;
-            }
-        };
-        SendSmsServiceImpl devSendSmsService = new SendSmsServiceImpl(devSys, dsl);
-
-        int smsId = devSendSmsService.generateCode("13700000000");
-        assertTrue(smsId > 0);
-
+        int smsId = sendSmsService.generateCode("13700000000");
+        assertTrue(smsId >= 100000 && smsId <= 999999);
         int count = dsl.fetchCount(SmsCodeServiceImpl.Meta.TABLE_NAME,
                 SmsCodeServiceImpl.Meta.PHONE.eq("13700000000"),
                 SmsCodeServiceImpl.Meta.SMS_ID.eq(smsId));
         assertEquals(count, 1, "验证码必须写入数据库");
-        assertTrue(smsCodeService.validate("13700000000", smsId, 123456), "非生产环境固定验证码为 123456");
+        // 发送器收到的验证码与落库记录一致，且校验可通过
+        int sentCode = recordingSmsSender.codes.get(0);
+        assertTrue(sentCode >= 100000 && sentCode <= 999999);
+        assertTrue(smsCodeService.validate("13700000000", smsId, sentCode), "落库验证码必须可校验通过");
 
-        // 生产分支：验证码随机生成，同样必须落库
-        int prodSmsId = sendSmsService.generateCode("13700000001");
-        assertTrue(prodSmsId > 0);
-        int prodCount = dsl.fetchCount(SmsCodeServiceImpl.Meta.TABLE_NAME,
-                SmsCodeServiceImpl.Meta.PHONE.eq("13700000001"),
-                SmsCodeServiceImpl.Meta.SMS_ID.eq(prodSmsId));
-        assertEquals(prodCount, 1, "生产分支同样必须写入数据库");
+        // 另一手机号同样必须落库并可发送
+        int secondSmsId = sendSmsService.generateCode("13700000001");
+        assertTrue(secondSmsId > 0);
+        assertEquals(2, recordingSmsSender.phones.size());
+
+        // 默认关闭功能时拒绝生成验证码
+        SendSmsServiceImpl disabledService = new SendSmsServiceImpl(dsl, recordingSmsSender, new SeenConfig());
+        assertThrows(IllegalStateException.class, () -> disabledService.generateCode("13700000002"));
     }
 
     /**

@@ -75,6 +75,13 @@
 
 内网环境部署中间件时，通过自定义宣告域名 + 端口进行服务访问控制。
 
+### 5.6 短信验证码登录规则
+
+1. 默认关闭短信验证码功能：`seen.sms-config.enabled` 默认 `false`，登录校验直接放行（手机号直接登录），发送验证码接口返回「短信验证码登录未开启」；正式上线需要验证码登录时在部署环境配置 `SEEN_SMS_ENABLED=true` 及阿里云短信参数即可开启，无需改代码；
+2. 阿里云短信实现：`SmsSender` 接口 + `AliyunSmsSender`（调用 `SendSms` 2017-05-25，HMAC-SHA1 RPC 签名，表单 POST），配置项 `seen.sms-config.access-key-id / access-key-secret / sign-name / template-code / endpoint / region-id` 支持环境变量 `ALIYUN_SMS_ACCESS_KEY_ID / ALIYUN_SMS_ACCESS_KEY_SECRET / ALIYUN_SMS_SIGN_NAME / ALIYUN_SMS_TEMPLATE_CODE / ALIYUN_SMS_ENDPOINT / ALIYUN_SMS_REGION_ID`，模板变量固定为 `code`；密钥只保留在后端配置，不下发前端、不写入日志；
+3. 开启后验证码为 `SecureRandom` 生成 6 位数字，注册后 5 分钟有效（`expire-seconds`）、同手机号 60 秒内仅可发送一次（`send-interval-seconds`）、单手机号每日上限 10 条（`daily-limit`）、新验证码生成后旧码立即作废；校验时验证手机号+`smsId`+验证码+未过期+未使用，成功后立即标记已使用防重放，连续失败达到 5 次（`max-attempts`）自动作废；短信服务商发送失败时立即作废本次生成记录并返回「验证码发送失败，请稍后重试」；
+4. `sms_code` 表由 Flyway `V5__sms_code_verification.sql` 新增 `expire_time`（过期时间）、`used`（是否已使用）、`attempts`（失败次数）列及 `(phone, update_time)` 索引；手机号格式限定中国大陆 11 位手机号。
+
 ## 6 原生镜像（GraalVM Native）支持
 
 本项目支持三种原生构建能力：
