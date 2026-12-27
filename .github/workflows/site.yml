@@ -1,0 +1,59 @@
+# 站点文档发布流水线：推送 main/dev_chixh 分支或 v* Tag、或手动触发 → 生成 Maven 站点 → 发布到 gh-pages
+# 独立于 Maven Central 发布，避免 Central 配额不足或签名失败时阻塞文档更新
+name: Publish Site Docs
+
+on:
+  push:
+    branches: [ main, dev_chixh ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+# scm-publish 需要把站点推到 gh-pages 分支，GITHUB_TOKEN 必须有 contents 写权限
+permissions:
+  contents: write
+
+jobs:
+  publish_site:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Java JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version: 25
+          distribution: oracle
+          cache: maven
+
+      - name: Generate and publish site
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 使用 github 身份的专用 settings.xml，与 Maven Central 凭据隔离
+          SITE_SETTINGS: ${{ runner.temp }}/site-settings.xml
+        run: |
+          # 生成站点文档并做本地 staging 组装
+          mvn site:site
+          mvn site:stage
+          # 仅含 github server 的 settings.xml（与 central 凭据隔离），
+          # distributionManagement.site.id = github，scm-publish 默认按此 id 取凭据
+          cat > "$SITE_SETTINGS" <<EOF
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+            <servers>
+              <server>
+                <id>github</id>
+                <username>x-access-token</username>
+                <password>${GITHUB_TOKEN}</password>
+              </server>
+            </servers>
+          </settings>
+          EOF
+          # scm-publish 底层用 JGit 走 HTTPS，配置 credential helper 用 token 认证
+          git config --global credential.helper store
+          echo "https://x-access-token:${GITHUB_TOKEN}@github.com" > "$HOME/.git-credentials"
+          # scm-publish 会 clone gh-pages 到临时目录并提交，必须用 --global 配置提交身份，
+          # 否则临时目录中的 commit 会报 Author identity unknown
+          git config --global user.name "chixuehui"
+          git config --global user.email "chixuehui@hotmail.com"
+          # 发布站点到配置的 SCM 仓库（gh-pages 分支）
+          mvn scm-publish:publish-scm -s "$SITE_SETTINGS"
