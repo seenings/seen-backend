@@ -17,6 +17,22 @@ public interface UserService {
     Long set(String phoneNumber);
 
     /**
+     * 按邮箱批量查询用户ID（邮箱不区分大小写，调用方需传入归一化小写邮箱）。
+     *
+     * @param emails 邮箱集合
+     * @return 邮箱对应用户ID
+     */
+    Map<String, Long> emailToUserId(Set<String> emails);
+
+    /**
+     * 按邮箱创建或获取用户ID：邮箱不存在时创建仅带邮箱的用户，已存在则返回原用户ID。
+     *
+     * @param email 邮箱
+     * @return 用户ID
+     */
+    Long setByEmail(String email);
+
+    /**
      * 查询用户时区偏好（IANA 时区名，未设置的用户不在返回 Map 中）。
      *
      * @param userIds 用户ID集合

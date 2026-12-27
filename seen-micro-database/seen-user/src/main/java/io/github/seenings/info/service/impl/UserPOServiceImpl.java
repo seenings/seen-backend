@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -40,6 +41,10 @@ public class UserPOServiceImpl implements UserService {
         public static final Table<Record> TABLE_NAME = table("user");
         public static final Field<Long> ID = field("id", SQLDataType.BIGINT.generatedByDefaultAsIdentity());
         public static final Field<String> PHONE = field("phone", String.class);
+        /**
+         * 邮箱（邮箱验证码注册/登录账号）
+         */
+        public static final Field<String> EMAIL = field("email", String.class);
         public static final Field<LocalDateTime> UPDATE_TIME = field("update_time", LocalDateTime.class);
         /**
          * 用户时区偏好（IANA 时区名，NULL 表示跟随设备时区）
@@ -94,6 +99,42 @@ public class UserPOServiceImpl implements UserService {
             // 已存在该电话号码
             return userId;
         }
+    }
+
+    @Override
+    public Map<String, Long> emailToUserId(Set<String> emails) {
+        // 空入参直接返回空 Map，避免无意义查询
+        List<String> list = CollUtil.valueIsNullToList(emails);
+        if (cn.hutool.core.collection.CollUtil.isEmpty(list)) {
+            return Collections.emptyMap();
+        }
+        // 分批查询邮箱对应用户ID，避免 IN 列表过长
+        return ListUtil.partition(list, 500).stream()
+                .flatMap(subs -> dslContext.select(Meta.ID, Meta.EMAIL)
+                        .from(Meta.TABLE_NAME)
+                        .where(Meta.EMAIL.in(subs))
+                        .fetchInto(UserPO.class).stream())
+                // 仅保留邮箱非空记录并构建邮箱到用户ID的映射
+                .filter(user -> user.getEmail() != null)
+                .collect(Collectors.toMap(UserPO::getEmail, UserPO::getId));
+    }
+
+    @Override
+    public Long setByEmail(String email) {
+        // 邮箱统一小写去空白，保证同一邮箱命中同一账号
+        String normalizedEmail = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        // 先查询邮箱是否已注册
+        Long userId = emailToUserId(Collections.singleton(normalizedEmail)).get(normalizedEmail);
+        if (userId != null) {
+            // 已存在该邮箱：直接返回原用户ID
+            return userId;
+        }
+        // 邮箱不存在：创建仅带邮箱的用户（手机号为空），由数据库返回自增用户ID
+        return dslContext.insertInto(Meta.TABLE_NAME)
+                .set(Meta.EMAIL, normalizedEmail)
+                .set(Meta.UPDATE_TIME, SeenTimeUtils.nowUtc())
+                .returningResult(Meta.ID)
+                .fetchOptional().map(r -> r.get(Meta.ID)).orElse(null);
     }
 
     @Override

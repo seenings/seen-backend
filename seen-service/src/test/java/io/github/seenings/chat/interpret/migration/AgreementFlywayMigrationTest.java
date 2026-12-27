@@ -49,14 +49,14 @@ public class AgreementFlywayMigrationTest {
                 .load();
         // 执行迁移并确保无失败
         flyway.migrate();
-        // 检查迁移历史中 V5 脚本为当前最新且成功应用
+        // 检查迁移历史中 V6 脚本为当前最新且成功应用
         MigrationInfo current = flyway.info().current();
         // 最新迁移不能为空
         Assertions.assertNotNull(current);
-        // 版本号应为 V5
-        Assertions.assertEquals(current.getVersion().getVersion(), "5");
+        // 版本号应为 V6
+        Assertions.assertEquals(current.getVersion().getVersion(), "6");
         // 脚本名应与迁移文件一致
-        Assertions.assertEquals(current.getScript(), "V5__sms_code_verification.sql");
+        Assertions.assertEquals(current.getScript(), "V6__email_code_and_user_email.sql");
         // 迁移状态应为成功
         Assertions.assertEquals(current.getState().name(), "SUCCESS");
         // 查询表字段，确认与设计结构一致
@@ -119,6 +119,36 @@ public class AgreementFlywayMigrationTest {
         Assertions.assertTrue(smsColumns.contains("used"));
         // 必须包含校验失败次数列
         Assertions.assertTrue(smsColumns.contains("attempts"));
+        // 验证 V6 已为 user 表新增 email 列（邮箱验证码注册/登录账号）
+        try (Connection connection = DriverManager.getConnection(url, "sa", "");
+             Statement statement = connection.createStatement();
+             ResultSet rs = statement.executeQuery(
+                     "select lower(column_name) from information_schema.columns "
+                             + "where lower(table_name) = 'user' and lower(column_name) = 'email'")) {
+            Assertions.assertTrue(rs.next(), "user 表必须包含 email 列");
+        }
+        // 验证 V6 已创建 email_code 表并包含过期时间、已使用与失败次数列
+        Set<String> emailColumns = new HashSet<>();
+        try (Connection connection = DriverManager.getConnection(url, "sa", "");
+             Statement statement = connection.createStatement();
+             ResultSet rs = statement.executeQuery(
+                     "select lower(column_name) from information_schema.columns "
+                             + "where lower(table_name) = 'email_code'")) {
+            // 逐行收集 email_code 字段名
+            while (rs.next()) {
+                emailColumns.add(rs.getString(1));
+            }
+        }
+        // 必须包含邮箱与验证码ID、验证码列
+        Assertions.assertTrue(emailColumns.contains("email"));
+        Assertions.assertTrue(emailColumns.contains("code_id"));
+        Assertions.assertTrue(emailColumns.contains("code"));
+        // 必须包含过期时间列
+        Assertions.assertTrue(emailColumns.contains("expire_time"));
+        // 必须包含已使用标记列
+        Assertions.assertTrue(emailColumns.contains("used"));
+        // 必须包含校验失败次数列
+        Assertions.assertTrue(emailColumns.contains("attempts"));
     }
 
     /**

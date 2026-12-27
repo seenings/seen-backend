@@ -82,6 +82,13 @@
 3. 开启后验证码为 `SecureRandom` 生成 6 位数字，注册后 5 分钟有效（`expire-seconds`）、同手机号 60 秒内仅可发送一次（`send-interval-seconds`）、单手机号每日上限 10 条（`daily-limit`）、新验证码生成后旧码立即作废；校验时验证手机号+`smsId`+验证码+未过期+未使用，成功后立即标记已使用防重放，连续失败达到 5 次（`max-attempts`）自动作废；短信服务商发送失败时立即作废本次生成记录并返回「验证码发送失败，请稍后重试」；
 4. `sms_code` 表由 Flyway `V5__sms_code_verification.sql` 新增 `expire_time`（过期时间）、`used`（是否已使用）、`attempts`（失败次数）列及 `(phone, update_time)` 索引；手机号格式限定中国大陆 11 位手机号。
 
+### 5.7 邮箱验证码注册/登录规则
+
+1. 登录页默认提供邮箱验证码注册/登录：`POST /seen/public-v1/login/email/send-code?email=...` 发送验证码并返回 `codeId`，`POST /seen/public-v1/login/email` 提交 `{email, codeId, code}`；邮箱统一去首尾空白并转小写，首次登录自动创建仅带邮箱的用户（同时初始化玫瑰币账户、记录注册业务与注册赠币任务），已存在邮箱直接登录并写入 `seen-token` 响应头；
+2. 发送通道：`EmailSender` 接口 + `SmtpEmailSender`（Spring `JavaMailSender`，发件人取自 `spring.mail.username` 以匹配 SMTP 授权账号）；SMTP 配置位于 `spring.mail.*`，默认 `smtp.163.com:465`、账号 `qazcxh@163.com`、密码只从环境变量 `QAZCXH_163_COM_MAIL_PASSWORD` 读取（可用 `MAIL_HOST / MAIL_PORT / MAIL_USERNAME` 覆盖）；`seen.mail-config.enabled` 默认 `true`，`seen.mail-config.mock-enabled`（环境变量 `SEEN_MAIL_MOCK_ENABLED`）默认 `false`，置 `true` 时仅把验证码写入日志不真实发信，供本地/测试使用；
+3. 验证码规则：`SecureRandom` 生成 6 位验证码与 `codeId`，默认 5 分钟有效（`expire-seconds`）、同邮箱 60 秒发送间隔（`send-interval-seconds`）、单邮箱每日 10 条（`daily-limit`）、新码生成后旧码作废；校验核对邮箱+`codeId`+验证码+未过期+未使用，成功后原子标记已使用防重放，连续失败 5 次（`max-attempts`）作废；发信失败立即作废本次记录并返回「验证码发送失败，请稍后重试」；邮箱格式与长度（≤128）前后端一致校验，日志只记录脱敏邮箱；
+4. `user` 表由 Flyway `V6__email_code_and_user_email.sql` 新增 `email` 列与唯一索引并放开 `phone` 非空约束；同时新建 `email_code` 表（`email / code_id / code / expire_time / used / attempts / update_time` 及 `(email, update_time)` 索引）。
+
 ## 6 原生镜像（GraalVM Native）支持
 
 本项目支持三种原生构建能力：

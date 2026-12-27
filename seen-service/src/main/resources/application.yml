@@ -3,6 +3,20 @@ spring:
     name: seen-service
   profiles:
     active: chixuehui
+  # 邮箱验证码 SMTP 配置：默认 163 邮箱（发件人必须与授权账号一致），密码只从环境变量读取
+  mail:
+    host: ${MAIL_HOST:smtp.163.com}
+    port: ${MAIL_PORT:465}
+    username: ${MAIL_USERNAME:qazcxh@163.com}
+    password: ${QAZCXH_163_COM_MAIL_PASSWORD:}
+    protocol: smtp
+    default-encoding: UTF-8
+    properties:
+      mail:
+        smtp:
+          auth: true
+          ssl:
+            enable: true
   sql:
     init:
       data-locations:
@@ -22,6 +36,15 @@ spring:
     validate-on-migrate: true
 # 大模型配置（OpenAI 兼容端点，默认走本机 Ollama；保留 ARK_AI_* 环境变量名兼容旧部署，线上见 D:\Users\CXH\data\secret\.env.secret.txt）
 seen:
+  # 邮箱验证码配置：默认开启；本地/测试可置 mock-enabled=true 仅输出日志不真实发信
+  mail-config:
+    enabled: ${SEEN_MAIL_ENABLED:true}
+    mock-enabled: ${SEEN_MAIL_MOCK_ENABLED:false}
+    from-name: ${SEEN_MAIL_FROM_NAME:转觅}
+    expire-seconds: 300
+    send-interval-seconds: 60
+    daily-limit: 10
+    max-attempts: 5
   # 短信验证码登录配置：默认 enabled=false 直接使用手机号登录；正式上线时改配置为 true 并填写阿里云密钥后启用
   sms-config:
     enabled: ${SEEN_SMS_ENABLED:false}
