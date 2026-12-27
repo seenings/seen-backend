@@ -32,9 +32,11 @@ jobs:
           # 使用 github 身份的专用 settings.xml，与 Maven Central 凭据隔离
           SITE_SETTINGS: ${{ runner.temp }}/site-settings.xml
         run: |
+          # 先安装各模块到本地仓库，保证 site:site 能解析同版本兄弟模块（不依赖 Maven Central 发布结果）
+          mvn -B -ntp -DskipTests -Dspring-boot.repackage.skip=true install
           # 生成站点文档并做本地 staging 组装
-          mvn site:site
-          mvn site:stage
+          mvn -B -ntp site:site
+          mvn -B -ntp site:stage
           # 仅含 github server 的 settings.xml（与 central 凭据隔离），
           # distributionManagement.site.id = github，scm-publish 默认按此 id 取凭据
           cat > "$SITE_SETTINGS" <<EOF
