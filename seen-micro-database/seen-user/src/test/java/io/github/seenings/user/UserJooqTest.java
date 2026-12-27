@@ -103,6 +103,12 @@ public class UserJooqTest {
         assertEquals(svc.emailToUserId(Set.of("user@example.com")).get("user@example.com"), id);
         // 重复创建同一邮箱返回原用户ID
         assertEquals(svc.setByEmail("USER@example.com"), id);
+        // 邮箱用户手机号为空，查询手机号映射不应抛空指针
+        assertEquals(null, svc.userIdToPhoneNumber(Set.of(id)).get(id));
+        // 同时查询手机号用户与邮箱用户时只返回有手机号的映射
+        Long phoneUserId = svc.set("13800000002");
+        assertEquals("13800000002", svc.userIdToPhoneNumber(Set.of(phoneUserId, id)).get(phoneUserId));
+        assertFalse(svc.userIdToPhoneNumber(Set.of(phoneUserId, id)).containsKey(id));
         // 空入参安全返回空 Map
         assertTrue(svc.emailToUserId(null).isEmpty());
         assertTrue(svc.emailToUserId(Set.of()).isEmpty());

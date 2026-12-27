@@ -68,6 +68,8 @@ public class UserPOServiceImpl implements UserService {
                         .from(Meta.TABLE_NAME)
                         .where(Meta.ID.in(subs))
                         .fetchInto(UserPO.class).stream())
+                // 邮箱注册用户手机号为空，跳过以避免 Collectors.toMap 对 null 值抛 NPE
+                .filter(user -> user.getPhone() != null)
                 .collect(Collectors.toMap(UserPO::getId, UserPO::getPhone));
     }
 
