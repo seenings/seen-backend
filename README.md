@@ -36,6 +36,7 @@
 4. 解读隐私协议同意：用户同意《对话古文解读隐私保护协议》后写入 `user_agreement_consent` 时态表（`valid_from / valid_to` 区间，仅追加不覆盖历史，支持任意时间点回溯），版本升级时关闭旧区间并新增新版本记录；该表由 Flyway 迁移脚本管理（`seen-service/src/main/resources/db/migration/V1__create_user_agreement_consent.sql`），后续表结构变更只新增更高版本脚本，不修改已发布脚本。
 5. 时间与时区：数据库、业务与接口统一按 UTC 绝对时刻处理，JSON 时间字段统一输出带 `Z` 的 ISO-8601（入参兼容带偏移、无偏移与纯日期）；用户时区偏好存 `user.time_zone`（IANA 时区名，由 `V3__add_user_time_zone.sql` 迁移新增），业务日界按用户时区换算，详见 [TIMEZONE.md](TIMEZONE.md)。
 6. 聊天输入草稿实时同步：`POST /seen/sse-v1/chat/two-chat/typing`（请求体 `{toUserId, text}`，需登录令牌）由 `seen-socket` 校验后把输入文字去首尾空白并截断到 500 字符，不落库，加入接收方内存队列后经既有 SSE 长连接以命名事件 `typing` 推送 `{fromUserId, text}`；单接收方队列积压达到 16 条时清空旧草稿只保留最新一条；消息 ID 推送仍走默认事件，旧客户端不受影响；接收方前端据此在输入栏上方实时展示对方正在输入的文字。
+7. 公司名称词库与输入联想：每周定时（`seen.company-config.hot-refresh-cron`，默认周一 03:00）抓取国家企业信用信息公示系统企业热搜榜并解析企业名称，写入 `company_name` 表（`V7__company_name_dictionary.sql` 新建，`source` 区分 `HOT`/`USER`，`company_name` 唯一）后重建 Redis 有序集合 `seen:company:names`（默认有效期 8 天）；联想接口 `GET /seen/rest-v1/user/company-name/suggest?keyword=` 关键字为空直接返回空列表不访问缓存，否则从前缀优先、包含其次匹配并限量返回；缓存键缺失/过期时从 MySQL 回填，Redis 异常时降级查 MySQL；用户确认的公司名称经 `POST /seen/rest-v1/user/company-name/record?companyName=` 收录，词库不存在时写入 Redis 并异步落库 MySQL（幂等，只保留用户录入词）；`POST /seen/rest-v1/user/company-name/hot-list/refresh` 可手动触发刷新；抓取失败或解析为空时保留旧词库与旧缓存并返回明确错误。
 
 ## 4 技术栈与分布式中间件
 
@@ -87,7 +88,16 @@
 1. 登录页默认提供邮箱验证码注册/登录：`POST /seen/public-v1/login/email/send-code?email=...` 发送验证码并返回 `codeId`，`POST /seen/public-v1/login/email` 提交 `{email, codeId, code}`；邮箱统一去首尾空白并转小写，首次登录自动创建仅带邮箱的用户（同时初始化玫瑰币账户、记录注册业务与注册赠币任务），已存在邮箱直接登录并写入 `seen-token` 响应头；
 2. 发送通道：`EmailSender` 接口 + `SmtpEmailSender`（Spring `JavaMailSender`，发件人取自 `spring.mail.username` 以匹配 SMTP 授权账号）；SMTP 配置位于 `spring.mail.*`，默认 `smtp.163.com:465`、账号 `qazcxh@163.com`、密码只从环境变量 `QAZCXH_163_COM_MAIL_PASSWORD` 读取（可用 `MAIL_HOST / MAIL_PORT / MAIL_USERNAME` 覆盖）；`seen.mail-config.enabled` 默认 `true`，`seen.mail-config.mock-enabled`（环境变量 `SEEN_MAIL_MOCK_ENABLED`）默认 `false`，置 `true` 时仅把验证码写入日志不真实发信，供本地/测试使用；
 3. 验证码规则：`SecureRandom` 生成 6 位验证码与 `codeId`，默认 5 分钟有效（`expire-seconds`）、同邮箱 60 秒发送间隔（`send-interval-seconds`）、单邮箱每日 10 条（`daily-limit`）、新码生成后旧码作废；校验核对邮箱+`codeId`+验证码+未过期+未使用，成功后原子标记已使用防重放，连续失败 5 次（`max-attempts`）作废；发信失败立即作废本次记录并返回「验证码发送失败，请稍后重试」；邮箱格式与长度（≤128）前后端一致校验，日志只记录脱敏邮箱；
-4. `user` 表由 Flyway `V6__email_code_and_user_email.sql` 新增 `email` 列与唯一索引并放开 `phone` 非空约束；同时新建 `email_code` 表（`email / code_id / code / expire_time / used / attempts / update_time` 及 `(email, update_time)` 索引）。
+4. `user` 表由 Flyway `V6__email_code_and_user_email.sql` 新增 `email` 列与唯一索引并放开 `phone` 非空约束；同时新建 `email_code` 表（`email / code_id / code / expire_time / used / attempts / update_time` 及 `(email, update_time)` 索引）；
+5. `JavaMailSender` 由 `MailSenderConfig` 兜底提供（`@ConditionalOnMissingBean`，默认 `spring.mail.*` 为 `smtp.163.com:465`、UTF-8、`mail.smtp.auth=true`、`mail.smtp.ssl.enable=true`），自动配置缺失时仍能启动发信。
+
+### 5.8 公司名称词库与联想
+
+1. 存储：`company_name`（`id / company_name / source / score / update_time`，`company_name` 唯一）由 `V7__company_name_dictionary.sql` 建立；`source` 取 `HOT`（热搜）或 `USER`（用户录入，`score=0`）；热量分值为排名换算，越靠前分值越高；
+2. 抓取：`CompanyHotListFetcher` 使用 JDK `HttpClient` 请求热搜榜页面（默认 `seen.company-config.hot-list-url`），带浏览器 UA、gzip 解压、按响应头/META 识别字符集并重试；识别到加速乐/环境校验等挑战页时按失败处理，不写入脏数据；`CompanyHotListParser` 优先解析周热搜区域 `div.co1`，兜底解析 `div.ellipsis` 并校验企业后缀关键字，统一做 HTML 实体、Unicode 转义与空白归一化，UI 文案（热搜榜、首页等）列入黑名单；
+3. 缓存：`RedisCompanyNameCache` 以 ZSet `seen:company:names` 存全量词库（分数为热度），写入时保证键有 TTL（`cache-ttl-seconds`，默认 691200 秒）；读路径先判断键是否存在，缺失/过期时加锁从 MySQL 全量重建，Redis 异常时直接查询 MySQL；
+4. 用户录入：`recordUserCompany` 归一化并校验长度（≤100，不含尖括号）后 `ZADD`（已存在则不新增），新写入或 Redis 异常时通过 `@Async("companyPersistExecutor")` 线程池异步调用 `insertUserIfAbsent` 幂等落库，异常只记日志不影响接口返回；
+5. 配置项（`seen.company-config`，支持同名环境变量）：`hot-refresh-enabled`（`SEEN_COMPANY_HOT_REFRESH_ENABLED`）、`hot-list-url`（`SEEN_COMPANY_HOT_LIST_URL`，可指向可访问的镜像地址）、`hot-refresh-cron`（`SEEN_COMPANY_HOT_REFRESH_CRON`）、`cache-ttl-seconds`（`SEEN_COMPANY_CACHE_TTL_SECONDS`）、`suggest-limit`（`SEEN_COMPANY_SUGGEST_LIMIT`，默认 10）、`fetch-timeout-seconds`（`SEEN_COMPANY_FETCH_TIMEOUT_SECONDS`）、`fetch-retry-times`（`SEEN_COMPANY_FETCH_RETRY_TIMES`）、`fetch-retry-interval-millis`（`SEEN_COMPANY_FETCH_RETRY_INTERVAL_MILLIS`）。
 
 ## 6 原生镜像（GraalVM Native）支持
 

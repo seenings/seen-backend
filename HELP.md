@@ -10,6 +10,7 @@
 - [三、站点文档发布](#三站点文档发布)
 - [四、GPG 签名配置](#四gpg-签名配置)
 - [五、GraalVM 原生镜像构建](#五graalvm-原生镜像构建)
+- [六、公司名称词库验证](#六公司名称词库验证)
 
 ## 一、环境准备与版本管理
 
@@ -169,4 +170,12 @@ target/seen-backend
 
 ```powershell
 ./mvnw test -PnativeTest
+```
+
+## 六、公司名称词库验证
+
+运行公司名称词库与邮件配置相关单元测试（含 Flyway 迁移、解析、抓取、Redis 缓存、服务、异步落库、定时任务、控制器）：
+
+```powershell
+./mvnw -pl seen-service -am test -Dtest="CompanyNameUtilTest,CompanyHotListParserTest,CompanyHotListFetcherTest,RedisCompanyNameCacheTest,CompanyNameServiceImplTest,AsyncCompanyNameWriterTest,CompanyHotListSchedulerTest,CompanyNameControllerTest,MailSenderConfigTest,AgreementFlywayMigrationTest" -DfailIfNoTests=false
 ```

@@ -2,6 +2,7 @@ package io.github.seenings.sys.config;
 
 import io.github.seenings.common.model.EnvConfig;
 import io.github.seenings.common.model.PathConfig;
+import io.github.seenings.sys.model.SeenCompanyConfig;
 import io.github.seenings.sys.model.SeenMailConfig;
 import io.github.seenings.sys.model.SeenMinioConfig;
 import io.github.seenings.sys.model.SeenSmsConfig;
@@ -47,5 +48,11 @@ public class SeenConfig {
      */
     @NestedConfigurationProperty
     private SeenMailConfig mailConfig = new SeenMailConfig();
+
+    /**
+     * 公司名称词库配置（每周热搜抓取、Redis 缓存与输入联想）
+     */
+    @NestedConfigurationProperty
+    private SeenCompanyConfig companyConfig = new SeenCompanyConfig();
 }
 

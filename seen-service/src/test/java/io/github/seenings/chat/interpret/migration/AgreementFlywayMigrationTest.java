@@ -49,14 +49,14 @@ public class AgreementFlywayMigrationTest {
                 .load();
         // 执行迁移并确保无失败
         flyway.migrate();
-        // 检查迁移历史中 V6 脚本为当前最新且成功应用
+        // 检查迁移历史中 V7 脚本为当前最新且成功应用
         MigrationInfo current = flyway.info().current();
         // 最新迁移不能为空
         Assertions.assertNotNull(current);
-        // 版本号应为 V6
-        Assertions.assertEquals(current.getVersion().getVersion(), "6");
+        // 版本号应为 V7
+        Assertions.assertEquals(current.getVersion().getVersion(), "7");
         // 脚本名应与迁移文件一致
-        Assertions.assertEquals(current.getScript(), "V6__email_code_and_user_email.sql");
+        Assertions.assertEquals(current.getScript(), "V7__company_name_dictionary.sql");
         // 迁移状态应为成功
         Assertions.assertEquals(current.getState().name(), "SUCCESS");
         // 查询表字段，确认与设计结构一致
@@ -149,6 +149,26 @@ public class AgreementFlywayMigrationTest {
         Assertions.assertTrue(emailColumns.contains("used"));
         // 必须包含校验失败次数列
         Assertions.assertTrue(emailColumns.contains("attempts"));
+        // 验证 V7 已创建 company_name 表并包含名称、来源、分数与更新时间列（公司名称词库）
+        Set<String> companyColumns = new HashSet<>();
+        try (Connection connection = DriverManager.getConnection(url, "sa", "");
+             Statement statement = connection.createStatement();
+             ResultSet rs = statement.executeQuery(
+                     "select lower(column_name) from information_schema.columns "
+                             + "where lower(table_name) = 'company_name'")) {
+            // 逐行收集 company_name 字段名
+            while (rs.next()) {
+                companyColumns.add(rs.getString(1));
+            }
+        }
+        // 必须包含公司名称列
+        Assertions.assertTrue(companyColumns.contains("company_name"));
+        // 必须包含来源列
+        Assertions.assertTrue(companyColumns.contains("source"));
+        // 必须包含权重分数列
+        Assertions.assertTrue(companyColumns.contains("score"));
+        // 必须包含更新时间列
+        Assertions.assertTrue(companyColumns.contains("update_time"));
     }
 
     /**
