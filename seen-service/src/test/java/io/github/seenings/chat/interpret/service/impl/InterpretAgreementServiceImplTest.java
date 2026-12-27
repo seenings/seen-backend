@@ -60,6 +60,9 @@ public class InterpretAgreementServiceImplTest {
             initStatement.execute("create table `user` (id bigint auto_increment primary key, phone varchar(20))");
             // V4 在已有 voice 表上新增 file_id 列：测试库先建最小 voice 表（真实库由 init.sql 创建）
             initStatement.execute("create table `voice` (id int auto_increment primary key, path varchar(400) not null)");
+            // V5 在已有 sms_code 表上新增 expire_time / used / attempts 列：测试库先建最小 sms_code 表（真实库由 init.sql 创建）
+            initStatement.execute("create table `sms_code` (id int auto_increment primary key, phone varchar(20) not null, "
+                    + "sms_id int not null, sms_code int not null, update_time datetime default CURRENT_TIMESTAMP not null)");
         }
         // 用 Flyway 执行迁移脚本，保证测试使用与生产一致的建表语句
         Flyway.configure()

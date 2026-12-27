@@ -36,6 +36,9 @@ public class AgreementFlywayMigrationTest {
             statement.execute("create table `user` (id bigint auto_increment primary key, phone varchar(20))");
             // V4 需在已有 voice 表上新增 file_id 列
             statement.execute("create table `voice` (id int auto_increment primary key, path varchar(400) not null)");
+            // V5 需在已有 sms_code 表上新增 expire_time / used / attempts 列
+            statement.execute("create table `sms_code` (id int auto_increment primary key, phone varchar(20) not null, "
+                    + "sms_id int not null, sms_code int not null, update_time datetime default CURRENT_TIMESTAMP not null)");
         }
         // 执行 Flyway 迁移
         Flyway flyway = Flyway.configure()
@@ -46,14 +49,14 @@ public class AgreementFlywayMigrationTest {
                 .load();
         // 执行迁移并确保无失败
         flyway.migrate();
-        // 检查迁移历史中 V4 脚本为当前最新且成功应用
+        // 检查迁移历史中 V5 脚本为当前最新且成功应用
         MigrationInfo current = flyway.info().current();
         // 最新迁移不能为空
         Assertions.assertNotNull(current);
-        // 版本号应为 V4
-        Assertions.assertEquals(current.getVersion().getVersion(), "4");
+        // 版本号应为 V5
+        Assertions.assertEquals(current.getVersion().getVersion(), "5");
         // 脚本名应与迁移文件一致
-        Assertions.assertEquals(current.getScript(), "V4__voice_file_minio.sql");
+        Assertions.assertEquals(current.getScript(), "V5__sms_code_verification.sql");
         // 迁移状态应为成功
         Assertions.assertEquals(current.getState().name(), "SUCCESS");
         // 查询表字段，确认与设计结构一致
@@ -98,6 +101,24 @@ public class AgreementFlywayMigrationTest {
                              + "where lower(table_name) = 'voice' and lower(column_name) = 'file_id'")) {
             Assertions.assertTrue(rs.next(), "voice 表必须包含 file_id 列");
         }
+        // 验证 V5 已为 sms_code 表新增过期时间、已使用与失败次数列（短信验证码登录增强）
+        Set<String> smsColumns = new HashSet<>();
+        try (Connection connection = DriverManager.getConnection(url, "sa", "");
+             Statement statement = connection.createStatement();
+             ResultSet rs = statement.executeQuery(
+                     "select lower(column_name) from information_schema.columns "
+                             + "where lower(table_name) = 'sms_code'")) {
+            // 逐行收集 sms_code 字段名
+            while (rs.next()) {
+                smsColumns.add(rs.getString(1));
+            }
+        }
+        // 必须包含过期时间列
+        Assertions.assertTrue(smsColumns.contains("expire_time"));
+        // 必须包含已使用标记列
+        Assertions.assertTrue(smsColumns.contains("used"));
+        // 必须包含校验失败次数列
+        Assertions.assertTrue(smsColumns.contains("attempts"));
     }
 
     /**
@@ -113,6 +134,9 @@ public class AgreementFlywayMigrationTest {
             statement.execute("create table `user` (id bigint auto_increment primary key, phone varchar(20))");
             // V4 需在已有 voice 表上新增 file_id 列
             statement.execute("create table `voice` (id int auto_increment primary key, path varchar(400) not null)");
+            // V5 需在已有 sms_code 表上新增 expire_time / used / attempts 列
+            statement.execute("create table `sms_code` (id int auto_increment primary key, phone varchar(20) not null, "
+                    + "sms_id int not null, sms_code int not null, update_time datetime default CURRENT_TIMESTAMP not null)");
         }
         // 第一次执行迁移
         Flyway flyway = Flyway.configure()

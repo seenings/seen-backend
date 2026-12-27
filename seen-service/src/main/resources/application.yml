@@ -22,6 +22,20 @@ spring:
     validate-on-migrate: true
 # 大模型配置（OpenAI 兼容端点，默认走本机 Ollama；保留 ARK_AI_* 环境变量名兼容旧部署，线上见 D:\Users\CXH\data\secret\.env.secret.txt）
 seen:
+  # 短信验证码登录配置：默认 enabled=false 直接使用手机号登录；正式上线时改配置为 true 并填写阿里云密钥后启用
+  sms-config:
+    enabled: ${SEEN_SMS_ENABLED:false}
+    access-key-id: ${ALIYUN_SMS_ACCESS_KEY_ID:}
+    access-key-secret: ${ALIYUN_SMS_ACCESS_KEY_SECRET:}
+    sign-name: ${ALIYUN_SMS_SIGN_NAME:}
+    template-code: ${ALIYUN_SMS_TEMPLATE_CODE:}
+    endpoint: ${ALIYUN_SMS_ENDPOINT:https://dysmsapi.aliyuncs.com/}
+    region-id: ${ALIYUN_SMS_REGION_ID:cn-hangzhou}
+    expire-seconds: 300
+    send-interval-seconds: 60
+    daily-limit: 10
+    max-attempts: 5
+  # 大模型配置（OpenAI 兼容端点，默认走本机 Ollama；保留 ARK_AI_* 环境变量名兼容旧部署，线上见 D:\Users\CXH\data\secret\.env.secret.txt）
   ark-ai:
     api-key: ${ARK_AI_API_KEY_SEENING:}
     base-url: ${ARK_AI_BASE_URL:http://localhost:11434/v1}
