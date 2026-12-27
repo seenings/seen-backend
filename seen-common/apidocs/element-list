@@ -14,13 +14,10 @@ io.github.seenings.chat.enumeration
 io.github.seenings.chat.http
 io.github.seenings.chat.model
 io.github.seenings.chat.service
-io.github.seenings.chat.util
 io.github.seenings.coin.api
 io.github.seenings.coin.constant
 io.github.seenings.coin.controller
 io.github.seenings.coin.enumeration
-io.github.seenings.coin.util
-io.github.seenings.common.constant
 io.github.seenings.common.exception
 io.github.seenings.common.model
 io.github.seenings.common.util
@@ -42,7 +39,6 @@ io.github.seenings.introduce.service
 io.github.seenings.introduce.util
 io.github.seenings.photo.constant
 io.github.seenings.photo.http
-io.github.seenings.photo.model
 io.github.seenings.photo.service
 io.github.seenings.qr.controller
 io.github.seenings.recommend.constant
@@ -68,6 +64,8 @@ io.github.seenings.thumb.http
 io.github.seenings.thumb.service
 io.github.seenings.time.component
 io.github.seenings.time.component.impl
+io.github.seenings.time.config
+io.github.seenings.time.constant
 io.github.seenings.time.util
 io.github.seenings.trade.http
 io.github.seenings.trade.service

@@ -11,6 +11,7 @@ io.github.seenings.chat.http
 io.github.seenings.chat.service
 io.github.seenings.coin.api
 io.github.seenings.coin.controller
+io.github.seenings.file.model
 io.github.seenings.file.service
 io.github.seenings.info.http
 io.github.seenings.info.service

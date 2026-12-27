@@ -1,1 +1,1 @@
-packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html","k":"18"},{"l":"io.github.seenings"},{"l":"io.github.seenings.chat.controller"}];updateSearchResults();
+packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html","k":"18"},{"l":"io.github.seenings"},{"l":"io.github.seenings.chat.controller"},{"l":"io.github.seenings.chat.model"}];updateSearchResults();

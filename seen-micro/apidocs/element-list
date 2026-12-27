@@ -2,3 +2,4 @@ io.github.seenings
 io.github.seenings.calc.controller
 io.github.seenings.calc.service.impl
 io.github.seenings.chat.controller
+io.github.seenings.chat.model
