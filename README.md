@@ -24,7 +24,7 @@
 |---|---|---|
 | seen-service | `seen-service/` | 业务服务启动模块，聚合各领域 Controller / Service |
 | seen-common | `seen-common/` | 公共能力：`seen-api` 接口定义、`seen-core` 核心模型与工具、`seen-extra` 扩展能力、`seen-spring-config` Spring 公共配置 |
-| seen-micro | `seen-micro/` | 微服务能力：`seen-calc` 计算服务、`seen-socket` 长连接（聊天消息推送） |
+| seen-micro | `seen-micro/` | 微服务能力：`seen-calc` 计算服务、`seen-socket` 长连接（聊天消息与输入草稿 SSE 推送） |
 | seen-micro-database | `seen-micro-database/` | 分域数据库访问层：`seen-article` 文章、`seen-busi` 业务、`seen-chat` 聊天、`seen-coin` 玫瑰币、`seen-file` 文件、`seen-middle` 中间层、`seen-other` 其他、`seen-school` 学校、`seen-user` 用户 |
 | seen-gateway | `seen-gateway/` | 路由网关：Spring Cloud Gateway（WebFlux）+ ZooKeeper 服务发现，统一入口与路由转发 |
 
@@ -35,6 +35,7 @@
 3. 聊天对话解读：只取最近 12 条文字消息，由本机/服务端 Ollama 大模型引用古文并标明篇段出处，解读对话背后的含义；对话为英文时改引英文古典名句，出处精确到幕/场、章、节、段；逐条解读必须覆盖最新一条消息，模型漏掉时自动附带纠正提示重试一次；
 4. 解读隐私协议同意：用户同意《对话古文解读隐私保护协议》后写入 `user_agreement_consent` 时态表（`valid_from / valid_to` 区间，仅追加不覆盖历史，支持任意时间点回溯），版本升级时关闭旧区间并新增新版本记录；该表由 Flyway 迁移脚本管理（`seen-service/src/main/resources/db/migration/V1__create_user_agreement_consent.sql`），后续表结构变更只新增更高版本脚本，不修改已发布脚本。
 5. 时间与时区：数据库、业务与接口统一按 UTC 绝对时刻处理，JSON 时间字段统一输出带 `Z` 的 ISO-8601（入参兼容带偏移、无偏移与纯日期）；用户时区偏好存 `user.time_zone`（IANA 时区名，由 `V3__add_user_time_zone.sql` 迁移新增），业务日界按用户时区换算，详见 [TIMEZONE.md](TIMEZONE.md)。
+6. 聊天输入草稿实时同步：`POST /seen/sse-v1/chat/two-chat/typing`（请求体 `{toUserId, text}`，需登录令牌）由 `seen-socket` 校验后把输入文字去首尾空白并截断到 500 字符，不落库，加入接收方内存队列后经既有 SSE 长连接以命名事件 `typing` 推送 `{fromUserId, text}`；单接收方队列积压达到 16 条时清空旧草稿只保留最新一条；消息 ID 推送仍走默认事件，旧客户端不受影响；接收方前端据此在输入栏上方实时展示对方正在输入的文字。
 
 ## 4 技术栈与分布式中间件
 

@@ -24,7 +24,7 @@
 |---|---|---|
 | seen-service | `seen-service/` | Business service bootstrap module, aggregating controllers and services of every domain |
 | seen-common | `seen-common/` | Shared capabilities: `seen-api` interface definitions, `seen-core` core models and utilities, `seen-extra` extension capabilities, `seen-spring-config` shared Spring configuration |
-| seen-micro | `seen-micro/` | Microservice capabilities: `seen-calc` calculation service, `seen-socket` long-lived connections (chat message push) |
+| seen-micro | `seen-micro/` | Microservice capabilities: `seen-calc` calculation service, `seen-socket` long-lived connections (SSE push for chat messages and typing drafts) |
 | seen-micro-database | `seen-micro-database/` | Domain-specific database access layer: `seen-article` articles, `seen-busi` business, `seen-chat` chat, `seen-coin` rose coins, `seen-file` files, `seen-middle` middleware layer, `seen-other` others, `seen-school` schools, `seen-user` users |
 | seen-gateway | `seen-gateway/` | Routing gateway: Spring Cloud Gateway (WebFlux) + ZooKeeper service discovery, single entry point and route forwarding |
 
@@ -35,6 +35,7 @@
 3. Chat dialogue interpretation: only the latest 12 text messages are sent to the local/server-side Ollama model, which cites classical Chinese quotations with chapter/passage sources to explain the meaning behind the conversation; for English conversations it cites classical English literature instead, with sources precise to act/scene, chapter, verse or paragraph; the itemised interpretation must cover the latest message, and if the model misses it the backend retries once with an explicit correction reminder;
 4. Interpretation privacy agreement consent: once the user accepts the Dialogue Interpretation Privacy Agreement, the consent is stored in the `user_agreement_consent` temporal table (`valid_from / valid_to` periods, append-only history for time-travel queries); when the agreement version changes the old period is closed and a new record is appended; the table is managed by a Flyway migration script (`seen-service/src/main/resources/db/migration/V1__create_user_agreement_consent.sql`), and future schema changes must add a higher-version script instead of editing a released one.
 5. Time and time zones: the database, business logic and APIs all work with UTC instants, and JSON time fields are serialised as ISO-8601 with `Z` (requests accept offset, offset-less and date-only values); each user's time-zone preference is stored in `user.time_zone` (IANA name, added by the `V3__add_user_time_zone.sql` migration) and business day boundaries are converted using the user's time zone; see [TIMEZONE.md](TIMEZONE.md).
+6. Real-time chat typing draft sync: `POST /seen/sse-v1/chat/two-chat/typing` (body `{toUserId, text}`, login token required) is handled by `seen-socket`, which trims the text and truncates it to 500 characters without persistence, queues it per recipient in memory and pushes `{fromUserId, text}` over the existing SSE connection as a named `typing` event; when a recipient's queue reaches 16 pending drafts it is cleared and only the latest is kept; message ID pushes keep using the default event so old clients are unaffected; the receiving frontend renders the peer's live draft above the input bar.
 
 ## 4 Tech Stack and Distributed Middleware
 

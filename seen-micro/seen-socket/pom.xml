@@ -28,5 +28,11 @@
             <scope>runtime</scope>
             <optional>true</optional>
         </dependency>
+        <!-- 单元测试：JUnit Jupiter，版本由 spring-boot-starter-parent 管理 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>
