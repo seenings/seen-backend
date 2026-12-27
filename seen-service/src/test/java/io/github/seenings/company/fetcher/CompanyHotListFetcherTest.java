@@ -35,6 +35,9 @@ public class CompanyHotListFetcherTest {
     /** 被测抓取器 */
     private CompanyHotListFetcher fetcher;
 
+    /** 抓取器使用的测试配置 */
+    private SeenConfig seenConfig;
+
     /**
      * 启动本地测试服务并构造抓取器配置。
      *
@@ -53,6 +56,8 @@ public class CompanyHotListFetcherTest {
         config.getCompanyConfig().setFetchRetryIntervalMillis(10);
         // 设置默认地址避免空值
         config.getCompanyConfig().setHotListUrl(baseUrl + "/ok");
+        // 保存配置供各用例调整渲染侧车参数
+        seenConfig = config;
         // 构造抓取器
         fetcher = new CompanyHotListFetcher(config);
         // 启动服务
@@ -173,6 +178,89 @@ public class CompanyHotListFetcherTest {
         IllegalStateException exception = assertThrows(IllegalStateException.class,
                 () -> fetcher.fetch(baseUrl + "/challenge"));
         // 异常信息包含重试结果说明
+        assertTrue(exception.getMessage().contains("获取企业热搜榜失败"));
+    }
+
+    /**
+     * 直连被 WAF 拦截且配置了渲染侧车时应回退侧车并携带编码后的目标地址。
+     *
+     * @throws IOException 写出响应失败
+     */
+    @Test
+    public void shouldFallbackToRenderSidecarWhenDirectBlocked() throws IOException {
+        // 记录侧车收到的 url 查询参数
+        java.util.concurrent.atomic.AtomicReference<String> receivedUrl = new java.util.concurrent.atomic.AtomicReference<>();
+        // 直连地址始终返回 WAF 挑战页
+        server.createContext("/blocked", exchange -> {
+            // 挑战页内容
+            byte[] body = "<title>Environment Checking</title><script src=\"/ctct_bundle.js\"></script>"
+                    .getBytes(StandardCharsets.UTF_8);
+            // 返回 521
+            exchange.sendResponseHeaders(521, body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        // 渲染侧车返回最终页面
+        server.createContext("/render", exchange -> {
+            // 读取原始查询串并解析 url 参数
+            String query = exchange.getRequestURI().getRawQuery();
+            String urlParam = query == null ? "" : query.replaceFirst("^.*url=", "");
+            // 记录解码后的目标地址
+            receivedUrl.set(java.net.URLDecoder.decode(urlParam, StandardCharsets.UTF_8));
+            // 返回含企业名称的渲染结果
+            byte[] body = "<div id=\"week_div\"><div class=\"co1\">渲染兜底科技有限公司</div></div>"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        // 配置直连地址与渲染侧车地址
+        seenConfig.getCompanyConfig().setHotListUrl(baseUrl + "/blocked");
+        seenConfig.getCompanyConfig().setRenderUrl(baseUrl + "/render");
+        // 调用抓取应回退渲染侧车
+        String result = fetcher.fetch();
+        // 结果应来自侧车渲染页面
+        assertTrue(result.contains("渲染兜底科技有限公司"));
+        // 侧车收到的目标地址应与直连地址一致（查询串已正确编码解码）
+        assertEquals(baseUrl + "/blocked", receivedUrl.get());
+    }
+
+    /**
+     * 渲染侧车配置 {url} 占位符时应替换为编码后的目标地址，侧车也失败时抛出合并原因。
+     *
+     * @throws IOException 写出响应失败
+     */
+    @Test
+    public void shouldUsePlaceholderAndReportCombinedErrorWhenSidecarFails() throws IOException {
+        // 直连返回 WAF 挑战页
+        server.createContext("/blocked2", exchange -> {
+            // 挑战页内容
+            byte[] body = "<script>document.cookie=('_'+'_jsl_clearance')</script>"
+                    .getBytes(StandardCharsets.UTF_8);
+            // 返回 521
+            exchange.sendResponseHeaders(521, body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        // 渲染侧车始终返回失败
+        server.createContext("/render-fail", exchange -> {
+            // 返回 502
+            byte[] body = "{\"error\":\"渲染超时\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(502, body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        // 配置直连地址与带占位符的渲染侧车地址
+        seenConfig.getCompanyConfig().setHotListUrl(baseUrl + "/blocked2");
+        seenConfig.getCompanyConfig().setRenderUrl(baseUrl + "/render-fail?target={url}");
+        // 抓取应抛出包含直连与侧车两段原因的错误
+        IllegalStateException exception = assertThrows(IllegalStateException.class, () -> fetcher.fetch());
+        // 错误信息同时说明直连失败与渲染侧车兜底失败
+        assertTrue(exception.getMessage().contains("渲染侧车兜底失败"));
         assertTrue(exception.getMessage().contains("获取企业热搜榜失败"));
     }
 }

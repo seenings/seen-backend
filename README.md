@@ -94,10 +94,10 @@
 ### 5.8 公司名称词库与联想
 
 1. 存储：`company_name`（`id / company_name / source / score / update_time`，`company_name` 唯一）由 `V7__company_name_dictionary.sql` 建立；`source` 取 `HOT`（热搜）或 `USER`（用户录入，`score=0`）；热量分值为排名换算，越靠前分值越高；
-2. 抓取：`CompanyHotListFetcher` 使用 JDK `HttpClient` 请求热搜榜页面（默认 `seen.company-config.hot-list-url`），带浏览器 UA、gzip 解压、按响应头/META 识别字符集并重试；识别到加速乐/环境校验等挑战页时按失败处理，不写入脏数据；`CompanyHotListParser` 优先解析周热搜区域 `div.co1`，兜底解析 `div.ellipsis` 并校验企业后缀关键字，统一做 HTML 实体、Unicode 转义与空白归一化，UI 文案（热搜榜、首页等）列入黑名单；
+2. 抓取：`CompanyHotListFetcher` 优先使用 JDK `HttpClient` 请求热搜榜页面（默认 `seen.company-config.hot-list-url`），带浏览器 UA、gzip 解压、按响应头/META 识别字符集并重试；识别到加速乐/环境校验等挑战页（已含 `week_div`/`day_div`/`class="co1"` 的真实页面不因内置防爬脚本误判）时按失败处理，不写入脏数据；配置 `render-url` 后直连失败自动回退无头浏览器渲染侧车（部署仓库 `render-sidecar/`，Chromium 执行 WAF 挑战后返回最终 HTML，请求附带编码后的 `url` 参数，单次调用、渲染超时单独配置），两者均失败才报错并保留旧词库；`CompanyHotListParser` 优先解析周热搜区域 `div.co1`，兜底解析 `div.ellipsis` 并校验企业后缀关键字，统一做 HTML 实体、Unicode 转义与空白归一化，UI 文案（热搜榜、首页等）列入黑名单；
 3. 缓存：`RedisCompanyNameCache` 以 ZSet `seen:company:names` 存全量词库（分数为热度），写入时保证键有 TTL（`cache-ttl-seconds`，默认 691200 秒）；读路径先判断键是否存在，缺失/过期时加锁从 MySQL 全量重建，Redis 异常时直接查询 MySQL；
 4. 用户录入：`recordUserCompany` 归一化并校验长度（≤100，不含尖括号）后 `ZADD`（已存在则不新增），新写入或 Redis 异常时通过 `@Async("companyPersistExecutor")` 线程池异步调用 `insertUserIfAbsent` 幂等落库，异常只记日志不影响接口返回；
-5. 配置项（`seen.company-config`，支持同名环境变量）：`hot-refresh-enabled`（`SEEN_COMPANY_HOT_REFRESH_ENABLED`）、`hot-list-url`（`SEEN_COMPANY_HOT_LIST_URL`，可指向可访问的镜像地址）、`hot-refresh-cron`（`SEEN_COMPANY_HOT_REFRESH_CRON`）、`cache-ttl-seconds`（`SEEN_COMPANY_CACHE_TTL_SECONDS`）、`suggest-limit`（`SEEN_COMPANY_SUGGEST_LIMIT`，默认 10）、`fetch-timeout-seconds`（`SEEN_COMPANY_FETCH_TIMEOUT_SECONDS`）、`fetch-retry-times`（`SEEN_COMPANY_FETCH_RETRY_TIMES`）、`fetch-retry-interval-millis`（`SEEN_COMPANY_FETCH_RETRY_INTERVAL_MILLIS`）。
+5. 配置项（`seen.company-config`，支持同名环境变量）：`hot-refresh-enabled`（`SEEN_COMPANY_HOT_REFRESH_ENABLED`）、`hot-list-url`（`SEEN_COMPANY_HOT_LIST_URL`，可指向可访问的镜像地址）、`hot-refresh-cron`（`SEEN_COMPANY_HOT_REFRESH_CRON`）、`cache-ttl-seconds`（`SEEN_COMPANY_CACHE_TTL_SECONDS`）、`suggest-limit`（`SEEN_COMPANY_SUGGEST_LIMIT`，默认 10）、`fetch-timeout-seconds`（`SEEN_COMPANY_FETCH_TIMEOUT_SECONDS`）、`fetch-retry-times`（`SEEN_COMPANY_FETCH_RETRY_TIMES`）、`fetch-retry-interval-millis`（`SEEN_COMPANY_FETCH_RETRY_INTERVAL_MILLIS`）、`render-url`（`SEEN_COMPANY_RENDER_URL`，为空不启用，支持 `{url}` 占位符）、`render-timeout-seconds`（`SEEN_COMPANY_RENDER_TIMEOUT_SECONDS`，默认 60）。
 
 ## 6 原生镜像（GraalVM Native）支持
 

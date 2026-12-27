@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -64,8 +65,31 @@ public class CompanyHotListFetcher {
     public String fetch() {
         // 读取公司名称词库配置
         SeenCompanyConfig config = seenConfig.getCompanyConfig();
-        // 按配置地址抓取
-        return fetch(config.getHotListUrl());
+        // 目标页面地址
+        String hotListUrl = config.getHotListUrl();
+        // 未配置渲染侧车时保持原有直连抓取逻辑
+        String renderUrl = config.getRenderUrl();
+        if (renderUrl == null || renderUrl.isBlank()) {
+            return fetch(hotListUrl);
+        }
+        try {
+            // 优先直连抓取，成功时无需启动浏览器
+            return fetch(hotListUrl);
+        } catch (IllegalStateException directError) {
+            // 直连被 WAF 拦截或失败时，记录原因并回退无头浏览器渲染侧车
+            log.warn("企业热搜榜直连抓取失败，改用无头浏览器渲染侧车：{}", directError.getMessage());
+            // 渲染侧车地址与超时配置
+            String renderRequestUrl = buildRenderUrl(renderUrl, hotListUrl);
+            Duration renderTimeout = Duration.ofSeconds(Math.max(1, config.getRenderTimeoutSeconds()));
+            try {
+                // 调用渲染侧车抓取最终渲染后的 HTML；侧车内部已等待并多次推进 WAF 挑战，单次请求即可避免连续重试被风控
+                return fetch(renderRequestUrl, renderTimeout, 1);
+            } catch (IllegalStateException renderError) {
+                // 直连与渲染均失败时返回合并原因，保留旧词库与缓存
+                throw new IllegalStateException("获取企业热搜榜失败：" + directError.getMessage()
+                        + "；渲染侧车兜底失败：" + renderError.getMessage());
+            }
+        }
     }
 
     /**
@@ -77,10 +101,23 @@ public class CompanyHotListFetcher {
     public String fetch(String url) {
         // 读取公司名称词库配置
         SeenCompanyConfig config = seenConfig.getCompanyConfig();
-        // 总尝试次数至少为 1
-        int maxAttempts = Math.max(1, config.getFetchRetryTimes());
         // 超时时间兜底为 15 秒
         Duration timeout = Duration.ofSeconds(Math.max(1, config.getFetchTimeoutSeconds()));
+        // 按配置次数与超时抓取
+        return fetch(url, timeout, Math.max(1, config.getFetchRetryTimes()));
+    }
+
+    /**
+     * 按指定超时与尝试次数抓取页面。
+     *
+     * @param url         页面地址
+     * @param timeout     单次请求超时时间
+     * @param maxAttempts 最大尝试次数（至少 1）
+     * @return 页面 HTML
+     */
+    private String fetch(String url, Duration timeout, int maxAttempts) {
+        // 读取公司名称词库配置
+        SeenCompanyConfig config = seenConfig.getCompanyConfig();
         // 记录最后一次失败原因
         String lastError = "未知错误";
         // 逐次尝试抓取
@@ -136,6 +173,25 @@ public class CompanyHotListFetcher {
         }
         // 所有尝试失败后抛出统一异常
         throw new IllegalStateException("获取企业热搜榜失败：" + lastError);
+    }
+
+    /**
+     * 构造渲染侧车请求地址：支持 {url} 占位符，否则自动追加 url 查询参数。
+     *
+     * @param renderUrl 侧车地址
+     * @param targetUrl 目标页面地址
+     * @return 侧车请求地址
+     */
+    private String buildRenderUrl(String renderUrl, String targetUrl) {
+        // 目标地址按 UTF-8 编码，避免查询串中的 & ? 破坏侧车参数结构
+        String encodedTarget = URLEncoder.encode(targetUrl, StandardCharsets.UTF_8);
+        // 配置了占位符时直接替换
+        if (renderUrl.contains("{url}")) {
+            return renderUrl.replace("{url}", encodedTarget);
+        }
+        // 未配置占位符时按是否已有查询串选择分隔符
+        String separator = renderUrl.contains("?") ? "&" : "?";
+        return renderUrl + separator + "url=" + encodedTarget;
     }
 
     /**
