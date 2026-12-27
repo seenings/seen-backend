@@ -110,7 +110,10 @@ mvn clean source:jar-no-fork deploy -Dspring-boot.repackage.skip=true
 
 ## 三、站点文档发布
 
-在项目根目录依次执行：
+推送 `main` / `dev_chixh` 分支或 `v*` Tag 后，由 `.github/workflows/site.yml` 独立执行站点生成并发布到 `gh-pages`
+（也可在 Actions 页面手动触发 `Publish Site Docs`）；该流程与 Maven Central 发布解耦，Central 配额不足或签名失败时不再影响文档更新。
+
+本地手动发布时在项目根目录依次执行：
 
 ```powershell
 # 生成站点文档
