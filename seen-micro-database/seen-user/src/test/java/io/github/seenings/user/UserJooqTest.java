@@ -53,7 +53,7 @@ public class UserJooqTest {
         connection = DriverManager.getConnection(
                 "jdbc:h2:mem:userdb;DB_CLOSE_DELAY=-1;NON_KEYWORDS=USER,YEAR,MONTH,DAY,VALUE,KEY,POSITION", "sa", "");
         dsl = DSL.using(connection, SQLDialect.H2);
-        dsl.execute("create table user (id bigint auto_increment primary key, phone varchar(20), update_time timestamp, time_zone varchar(64))");
+        dsl.execute("create table user (id bigint auto_increment primary key, phone varchar(20), email varchar(128), update_time timestamp, time_zone varchar(64))");
         dsl.execute("create table user_auth (id int auto_increment primary key, user_id bigint, auth_status int, update_time timestamp)");
         dsl.execute("create table user_alias_name (id int auto_increment primary key, user_id bigint, alias_name varchar(40), update_time timestamp)");
         dsl.execute("create table user_birthday (id int auto_increment primary key, user_id bigint, year int, month int, day int, update_time timestamp)");
@@ -88,6 +88,24 @@ public class UserJooqTest {
         assertEquals(svc.phoneNumberToUserId(Set.of("13800000001")).get("13800000001"), id);
         // 重复电话返回同一 userId
         assertEquals(svc.set("13800000001"), id);
+    }
+
+    /**
+     * 邮箱注册/登录：按邮箱创建或获取用户ID，重复邮箱返回同一用户，大小写归一化命中同一账号。
+     */
+    @Test
+    public void testUserEmail() {
+        UserPOServiceImpl svc = new UserPOServiceImpl(dsl);
+        // 首次按邮箱创建用户
+        Long id = svc.setByEmail("User@Example.com");
+        assertNotNull(id);
+        // 查询命中且邮箱已归一化为小写
+        assertEquals(svc.emailToUserId(Set.of("user@example.com")).get("user@example.com"), id);
+        // 重复创建同一邮箱返回原用户ID
+        assertEquals(svc.setByEmail("USER@example.com"), id);
+        // 空入参安全返回空 Map
+        assertTrue(svc.emailToUserId(null).isEmpty());
+        assertTrue(svc.emailToUserId(Set.of()).isEmpty());
     }
 
     @Test
@@ -292,7 +310,7 @@ public class UserJooqTest {
                 "jdbc:h2:mem:user_mysql;DB_CLOSE_DELAY=-1;MODE=MySQL;NON_KEYWORDS=USER,YEAR,MONTH,DAY,VALUE,KEY,POSITION",
                 "sa", "")) {
             DSLContext mysqlDsl = DSL.using(mysqlConn, SQLDialect.MYSQL);
-            mysqlDsl.execute("create table user (id bigint auto_increment primary key, phone varchar(20), update_time timestamp, time_zone varchar(64))");
+            mysqlDsl.execute("create table user (id bigint auto_increment primary key, phone varchar(20), email varchar(128), update_time timestamp, time_zone varchar(64))");
 
             Long id = new UserPOServiceImpl(mysqlDsl).set("13900000000");
             assertNotNull(id, "MySQL 方言下 user 自增主键不能为 null");

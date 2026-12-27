@@ -2,6 +2,7 @@ package io.github.seenings.sys.config;
 
 import io.github.seenings.common.model.EnvConfig;
 import io.github.seenings.common.model.PathConfig;
+import io.github.seenings.sys.model.SeenMailConfig;
 import io.github.seenings.sys.model.SeenMinioConfig;
 import io.github.seenings.sys.model.SeenSmsConfig;
 import lombok.Data;
@@ -40,5 +41,11 @@ public class SeenConfig {
      */
     @NestedConfigurationProperty
     private SeenSmsConfig smsConfig = new SeenSmsConfig();
+
+    /**
+     * 邮箱验证码配置（默认开启邮箱验证码注册/登录）
+     */
+    @NestedConfigurationProperty
+    private SeenMailConfig mailConfig = new SeenMailConfig();
 }
 

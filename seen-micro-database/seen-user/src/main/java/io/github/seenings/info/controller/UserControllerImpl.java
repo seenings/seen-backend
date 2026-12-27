@@ -35,6 +35,18 @@ public class UserControllerImpl implements UserController {
     }
 
     @Override
+    public Map<String, Long> emailToUserId(Set<String> emails) {
+        // 委托服务层按邮箱批量查询用户ID
+        return userService.emailToUserId(emails);
+    }
+
+    @Override
+    public Long setByEmail(String email) {
+        // 委托服务层按邮箱创建或获取用户ID
+        return userService.setByEmail(email);
+    }
+
+    @Override
     public Map<Long, String> userIdToTimeZone(Set<Long> userIds) {
         return userService.userIdToTimeZone(userIds);
     }

@@ -24,6 +24,12 @@ public interface UserController {
     @PostExchange("set")
     Long set(@RequestParam("phoneNumber") String phoneNumber);
 
+    @PostExchange("email-to-user-id")
+    Map<String, Long> emailToUserId(@RequestBody Set<String> emails);
+
+    @PostExchange("set-by-email")
+    Long setByEmail(@RequestParam("email") String email);
+
     @PostExchange("user-id-to-time-zone")
     Map<Long, String> userIdToTimeZone(@RequestBody Set<Long> userIds);
 
