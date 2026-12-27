@@ -46,7 +46,18 @@ public class SeenCompanyConfig {
     private int fetchRetryTimes = 3;
 
     /**
-     * 抓取失败重试间隔（毫秒）
+     * 抓取网页失败重试间隔（毫秒）
      */
     private long fetchRetryIntervalMillis = 1500L;
+
+    /**
+     * 无头浏览器渲染侧车地址（为空表示不启用）：直连抓取被 WAF 拦截或失败时回退该地址，
+     * 支持 {url} 占位符，未包含占位符时自动追加 ?url=编码后的目标地址
+     */
+    private String renderUrl = "";
+
+    /**
+     * 渲染侧车等待超时时间（秒），浏览器执行 WAF 挑战与页面渲染通常需要数十秒
+     */
+    private int renderTimeoutSeconds = 60;
 }

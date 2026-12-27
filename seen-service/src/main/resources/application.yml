@@ -46,6 +46,9 @@ seen:
     fetch-timeout-seconds: ${SEEN_COMPANY_FETCH_TIMEOUT_SECONDS:15}
     fetch-retry-times: ${SEEN_COMPANY_FETCH_RETRY_TIMES:3}
     fetch-retry-interval-millis: ${SEEN_COMPANY_FETCH_RETRY_INTERVAL_MILLIS:1500}
+    # 无头浏览器渲染侧车：直连被 WAF 拦截时回退（为空不启用）
+    render-url: ${SEEN_COMPANY_RENDER_URL:}
+    render-timeout-seconds: ${SEEN_COMPANY_RENDER_TIMEOUT_SECONDS:60}
   # 邮箱验证码配置：默认开启；本地/测试可置 mock-enabled=true 仅输出日志不真实发信
   mail-config:
     enabled: ${SEEN_MAIL_ENABLED:true}

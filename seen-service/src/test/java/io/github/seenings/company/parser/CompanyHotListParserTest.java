@@ -98,6 +98,10 @@ public class CompanyHotListParserTest {
         assertTrue(CompanyHotListParser.looksLikeChallenge("<title>Environment Checking</title>"));
         // 正常页面不误判
         assertFalse(CompanyHotListParser.looksLikeChallenge("<div class=\"co1\">某某有限公司</div>"));
+        // 真实页面引用了防爬脚本 ctct_bundle，但已渲染出热搜列表时不得误判为挑战页
+        String realPage = "<html><head><script src=\"/ctct_bundle_fdab54c7.js\"></script></head>"
+                + "<body><div id=\"week_div\"><div class=\"co1\">某某有限公司</div></div></body></html>";
+        assertFalse(CompanyHotListParser.looksLikeChallenge(realPage));
     }
 
     /**

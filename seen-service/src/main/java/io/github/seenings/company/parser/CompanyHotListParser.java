@@ -105,6 +105,10 @@ public class CompanyHotListParser {
         }
         // 统一转小写做特征匹配
         String lower = html.toLowerCase(Locale.ROOT);
+        // 真实页面也会引用防爬脚本（如 ctct_bundle），已含热搜列表容器或企业名称节点时直接视为正常页面
+        if (lower.contains("week_div") || lower.contains("day_div") || lower.contains("class=\"co1")) {
+            return false;
+        }
         // 加速乐/知道创宇 WAF 的典型特征
         return lower.contains("__jsl_clearance")
                 || lower.contains("environment checking")
