@@ -85,7 +85,7 @@ cd ~\IdeaProjects\seenings\seen-backend;
 
 ```powershell
 git add .;
-git commit -m "feat: 录音文件处理 #112";
+git commit -m "feat: 公司名称处理，增加邮箱验证 #113";
 git pull origin main --rebase;
 $tag = "v$env:SEEN_VERSION";
 git tag -a $tag -m "发布版本 $env:SEEN_VERSION";
