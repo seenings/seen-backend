@@ -1,4 +1,4 @@
-# 站点文档发布流水线：推送 main/dev_chixh 分支或 v* Tag、或手动触发 → 生成 Maven 站点 → 发布到 gh-pages
+# 站点文档发布流水线：推送 main/dev_chixh 分支或 v* Tag、或手动触发 → 生成 Maven 站点 → 按版本发布到 gh-pages
 # 独立于 Maven Central 发布，避免 Central 配额不足或签名失败时阻塞文档更新
 name: Publish Site Docs
 
@@ -8,7 +8,7 @@ on:
     tags: [ 'v*' ]
   workflow_dispatch:
 
-# scm-publish 需要把站点推到 gh-pages 分支，GITHUB_TOKEN 必须有 contents 写权限
+# 需要把多版本站点推送到 gh-pages 分支，GITHUB_TOKEN 必须有 contents 写权限
 permissions:
   contents: write
 
@@ -26,36 +26,45 @@ jobs:
           distribution: oracle
           cache: maven
 
-      - name: Generate and publish site
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # 使用 github 身份的专用 settings.xml，与 Maven Central 凭据隔离
-          SITE_SETTINGS: ${{ runner.temp }}/site-settings.xml
+      - name: Generate site
         run: |
           # 先安装各模块到本地仓库，保证 site:site 能解析同版本兄弟模块（不依赖 Maven Central 发布结果）
           mvn -B -ntp -DskipTests -Dspring-boot.repackage.skip=true install
-          # 生成站点文档并做本地 staging 组装
+          # 生成站点文档并做本地 staging 组装（产物位于 target/staging）
           mvn -B -ntp site:site
           mvn -B -ntp site:stage
-          # 仅含 github server 的 settings.xml（与 central 凭据隔离），
-          # distributionManagement.site.id = github，scm-publish 默认按此 id 取凭据
-          cat > "$SITE_SETTINGS" <<EOF
-          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
-            <servers>
-              <server>
-                <id>github</id>
-                <username>x-access-token</username>
-                <password>${GITHUB_TOKEN}</password>
-              </server>
-            </servers>
-          </settings>
-          EOF
-          # scm-publish 底层用 JGit 走 HTTPS，配置 credential helper 用 token 认证
-          git config --global credential.helper store
-          echo "https://x-access-token:${GITHUB_TOKEN}@github.com" > "$HOME/.git-credentials"
-          # scm-publish 会 clone gh-pages 到临时目录并提交，必须用 --global 配置提交身份，
-          # 否则临时目录中的 commit 会报 Author identity unknown
-          git config --global user.name "chixuehui"
-          git config --global user.email "chixuehui@hotmail.com"
-          # 发布站点到配置的 SCM 仓库（gh-pages 分支）
-          mvn scm-publish:publish-scm -s "$SITE_SETTINGS"
+
+      - name: Resolve project version
+        id: version
+        run: |
+          # 从 pom.xml 读取当前项目版本号
+          VERSION=$(mvn -B -ntp -q -DforceStdout help:evaluate -Dexpression=project.version)
+          # 输出版本号供后续步骤使用
+          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Publish versioned site to gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.value }}
+          SITE_ROOT: ${{ runner.temp }}/gh-pages
+        run: |
+          # 禁止交互式认证提示
+          export GIT_TERMINAL_PROMPT=0
+          # 克隆 gh-pages 分支到临时目录，保留历史版本文档
+          git clone --depth 1 --single-branch --branch gh-pages "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$SITE_ROOT"
+          # 按版本目录重组站点：写入 <version>/、生成根版本索引与 versions.json、向所有页面注入版本切换器
+          python3 .github/scripts/publish_site.py --staging target/staging --site-root "$SITE_ROOT" --version "$VERSION"
+          # 进入 gh-pages 工作目录提交发布
+          cd "$SITE_ROOT"
+          # 配置提交身份
+          git config user.name "chixuehui"
+          git config user.email "chixuehui@hotmail.com"
+          # 暂存全部站点变更
+          git add -A
+          # 有变更时才提交并推送
+          if ! git diff --cached --quiet; then
+            git commit -m "Deploy site docs ${VERSION}"
+            git push origin gh-pages
+          else
+            echo "站点内容无变化，跳过提交"
+          fi
