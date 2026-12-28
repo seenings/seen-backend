@@ -47,7 +47,7 @@
 | Redis | Distributed cache | Orchestrated |
 | ZooKeeper | Distributed registry (gateway service discovery) | Orchestrated |
 | Kafka | Distributed message queue | Reserved, not yet in local orchestration |
-| LLM: Ollama (dev and production, `qwen3.5:0.8b`) | Dialogue interpretation with classical quotations (OpenAI-compatible `/chat/completions`); development is pinned to local `http://localhost:11434/v1` through `local-config/common-chixuehui.yml`, while production reaches the Ollama container at `http://ollama:11434/v1` on the `shared` network via `ARK_AI_*` environment variables, with no API key | Locally installed and run on the host; in production orchestrated by `home-deploy/ai` as `ollama/ollama:0.40.18` with `11434:11434`, outside the seen-page compose |
+| LLM: Ollama (dev and production, `qwen3.5:0.8b`) | Dialogue interpretation with classical quotations (OpenAI-compatible `/chat/completions`); development is pinned to local `http://localhost:11434/v1` through `local-config/common-chixuehui.yml`, while production reaches the Ollama container at `http://ollama:11434/v1` on the `shared` network via `ARK_AI_*` environment variables, with no API key | Locally installed and run on the host; in production orchestrated by `home-deploy/ai` as `ollama/ollama:0.40.26` with `11434:11434`, outside the seen-page compose |
 
 ## 5 Architecture and Storage Conventions
 

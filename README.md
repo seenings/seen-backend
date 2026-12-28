@@ -47,7 +47,7 @@
 | Redis | 分布式缓存 | 已编排 |
 | ZooKeeper | 分布式注册中心（网关服务发现） | 已编排 |
 | Kafka | 分布式消息队列 | 技术储备，暂未纳入本地编排 |
-| 大模型：Ollama（开发与线上，`qwen3.5:0.8b`） | 聊天对话古文解读（OpenAI 兼容 `/chat/completions`）；本地经 `local-config/common-chixuehui.yml` 固定走本机 `http://localhost:11434/v1`，线上经 `ARK_AI_*` 环境变量走 `shared` 网络内 Ollama 容器 `http://ollama:11434/v1`，无需密钥 | 本地需本机安装运行；线上由 `home-deploy/ai` 编排 `ollama/ollama:0.40.18`，映射 `11434:11434`，不纳入 seen-page 编排 |
+| 大模型：Ollama（开发与线上，`qwen3.5:0.8b`） | 聊天对话古文解读（OpenAI 兼容 `/chat/completions`）；本地经 `local-config/common-chixuehui.yml` 固定走本机 `http://localhost:11434/v1`，线上经 `ARK_AI_*` 环境变量走 `shared` 网络内 Ollama 容器 `http://ollama:11434/v1`，无需密钥 | 本地需本机安装运行；线上由 `home-deploy/ai` 编排 `ollama/ollama:0.40.26`，映射 `11434:11434`，不纳入 seen-page 编排 |
 
 ## 5 架构与存储约定
 

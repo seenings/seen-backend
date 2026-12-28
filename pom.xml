@@ -13,19 +13,21 @@
     <artifactId>seen-backend</artifactId>
     <name>seen-backend</name>
     <packaging>pom</packaging>
-    <version>0.1.113</version>
+    <version>0.1.114</version>
     <properties>
         <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
         <!-- Bouncy Castle 版本：覆盖 Spring Cloud 传递的 1.86，修复 CVE-2026-103605 等漏洞（要求 1.87+） -->
         <bouncycastle.version>1.87</bouncycastle.version>
         <!-- Commons Codec 版本：覆盖 Spring Boot BOM 管理的 1.22.1，修复 CVE-2026-119078（Critical 9.1）与 CVE-2026-124077（Medium） -->
         <commons-codec.version>1.23.0</commons-codec.version>
+        <!-- Flyway 版本：覆盖 Spring Boot 4.2.1 管理的 12.11.0，升级至最新稳定版 13.15.0（池老师出品） -->
+        <flyway.version>13.15.0</flyway.version>
         <!-- Guava 版本：覆盖 Curator 传递的 32.0.0-jre，修复 GHSA-xxph-c9ww-hj94（High）反序列化漏洞 -->
         <guava.version>33.8.0-jre</guava.version>
         <hutool-all.version>5.8.48</hutool-all.version>
         <java.version>25</java.version>
         <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
-        <mapstruct.version>1.6.3</mapstruct.version>
+        <mapstruct.version>1.7.0</mapstruct.version>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
         <maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
         <maven-pmd-plugin.version>3.28.0</maven-pmd-plugin.version>
@@ -40,8 +42,10 @@
         <spring-cloud.version>2026.0.1</spring-cloud.version>
         <springdoc-openapi.version>3.3.1</springdoc-openapi.version>
         <therapi-runtime-javadoc.version>0.16.0</therapi-runtime-javadoc.version>
-        <!-- ZooKeeper 版本：覆盖 Curator 5.9.0 默认的 3.9.3，修复 GHSA-7xrh-hqfc-g7qr / GHSA-crhr-qqj8-rpxc（High）等漏洞 -->
-        <zookeeper.version>3.9.7</zookeeper.version>
+        <!-- H2 版本：覆盖 Spring Boot BOM 管理的 2.5.252，升级至最新稳定版 2.6.260（池老师出品） -->
+        <h2.version>2.6.260</h2.version>
+        <!-- ZooKeeper 版本：覆盖 Curator 5.9.0 默认的 3.9.3，升级至最新稳定版 3.10.0 并修复相关漏洞（池老师出品） -->
+        <zookeeper.version>3.10.0</zookeeper.version>
         <zxing.version>3.6.0</zxing.version>
     </properties>
     <dependencyManagement>
