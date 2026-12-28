@@ -20,6 +20,7 @@ import io.github.seenings.chat.interpret.model.ChatInterpretRequest;
 import io.github.seenings.chat.interpret.model.ChatInterpretResult;
 import io.github.seenings.chat.interpret.model.DialogueLine;
 import io.github.seenings.chat.interpret.service.ChatInterpretService;
+import io.github.seenings.chat.interpret.util.ModelJsonRepair;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -134,8 +135,8 @@ public class ChatInterpretServiceImpl implements ChatInterpretService {
         String systemPrompt = english ? EN_SYSTEM_PROMPT : SYSTEM_PROMPT;
         // 调用大模型，得到原始文本回复；英文对话改用英文古典提示词
         String content = arkAiClient.chat(systemPrompt, userPrompt);
-        // 把模型回复解析成 JSON（兼容被代码块围栏包裹的情况）
-        JsonNode root = parseModelJson(content);
+        // 把模型回复解析成 JSON：先容错清洗，仍失败则用精简提示词自动重试一次
+        JsonNode root = parseInterpretation(content, systemPrompt, userPrompt, english);
         // 整体解读
         String overall = truncate(text(root, "overall"), MAX_FIELD_LENGTH);
         // 逐条古文解读
@@ -380,32 +381,65 @@ public class ChatInterpretServiceImpl implements ChatInterpretService {
     }
 
     /**
-     * 解析模型输出的 JSON，兼容 Markdown 代码块围栏与前后多余文字。
+     * 解析模型输出：先容错清洗，失败时以精简 JSON 约束重试一次。
+     *
+     * @param content      首次模型回复
+     * @param systemPrompt 系统提示词
+     * @param userPrompt   用户提示词
+     * @param english      是否英文对话
+     * @return 解析后的 JSON 树
+     */
+    private JsonNode parseInterpretation(String content, String systemPrompt, String userPrompt, boolean english) {
+        try {
+            // 优先容错解析首次回复
+            return parseModelJson(content);
+        } catch (IllegalStateException e) {
+            // 记录首次解析失败，尝试让模型重新输出精简 JSON
+            log.warn("首次解读 JSON 解析失败，尝试精简重试：{}", e.getMessage());
+        }
+        // 追加精简约束重新请求大模型
+        String retryContent = arkAiClient.chat(systemPrompt, buildCompactRetryPrompt(userPrompt, english));
+        // 对重试结果同样做容错解析
+        return parseModelJson(retryContent);
+    }
+
+    /**
+     * 构造精简 JSON 重试提示词：限制篇幅并要求标准双引号。
+     *
+     * @param userPrompt 原始用户提示词
+     * @param english    是否英文对话
+     * @return 追加精简约束后的提示词
+     */
+    String buildCompactRetryPrompt(String userPrompt, boolean english) {
+        // 英文对话附加英文约束
+        if (english) {
+            return userPrompt + "\nYour previous output was not valid strict JSON. Output strict JSON only "
+                    + "(no Markdown fence): overall within 80 words and 2 items with short fields, "
+                    + "using ASCII double quotes for every key and string, no single quotes as delimiters.";
+        }
+        // 中文对话附加中文约束
+        return userPrompt + "\n上一次输出不是合法的严格 JSON。请重新输出纯 JSON（禁止 Markdown 围栏），"
+                + "overall 不超过 80 字，items 给 2 条且每个字段不超过 40 字，"
+                + "所有键和字符串必须用英文双引号，禁止使用单引号作定界符。";
+    }
+
+    /**
+     * 解析模型输出的 JSON，兼容 Markdown 围栏、小模型常见畸形与输出截断。
      *
      * @param content 模型原始文本
      * @return JSON 树
      */
     JsonNode parseModelJson(String content) {
-        // 空内容直接报错
-        String cleaned = content == null ? "" : content.trim();
-        // 去掉 ```json ... ``` 围栏
-        if (cleaned.startsWith("```")) {
-            cleaned = cleaned.replaceFirst("^```[a-zA-Z]*\\s*", "").replaceFirst("```\\s*$", "").trim();
+        // 先尝试严格解析与容错清洗
+        JsonNode root = ModelJsonRepair.parseLenient(content, objectMapper);
+        // 解析成功直接返回
+        if (root != null) {
+            return root;
         }
-        // 截取第一个 { 到最后一个 } 之间的内容
-        int start = cleaned.indexOf('{');
-        int end = cleaned.lastIndexOf('}');
-        if (start >= 0 && end > start) {
-            cleaned = cleaned.substring(start, end + 1);
-        }
-        try {
-            // 解析为 JSON 树
-            return objectMapper.readTree(cleaned);
-        } catch (Exception e) {
-            // 记录截断后的原文便于排查，不向用户暴露模型原始输出
-            log.warn("解析对话解读 JSON 失败，原始内容：{}", truncate(cleaned, 300));
-            throw new IllegalStateException("解读结果解析失败，请稍后重试", e);
-        }
+        // 记录截断后的原文便于排查，不向用户暴露模型原始输出
+        log.warn("解析对话解读 JSON 失败，原始内容：{}", truncate(content, 300));
+        // 无法修复时交由上层精简重试
+        throw new IllegalStateException("解读结果解析失败，请稍后重试");
     }
 
     /**

@@ -183,7 +183,9 @@ public class ArkAiClientTest {
         // 本地 Ollama 通过 reasoning_effort=none 关闭思考（thinking 字段会被忽略），并限制输出长度
         Assertions.assertEquals(body.path("reasoning_effort").asText(), "none");
         Assertions.assertFalse(body.has("thinking"));
-        Assertions.assertEquals(body.path("max_tokens").asInt(), 2000);
+        // 本地端点启用 JSON 模式，并要求足够的输出 token 防止 JSON 截断
+        Assertions.assertEquals(body.path("response_format").path("type").asText(), "json_object");
+        Assertions.assertEquals(body.path("max_tokens").asInt(), 3200);
     }
 
     @Test
@@ -286,6 +288,43 @@ public class ArkAiClientTest {
         IllegalStateException exception = Assertions.assertThrows(IllegalStateException.class,
                 () -> client.chat("系统", "用户"));
         Assertions.assertTrue(exception.getMessage().contains("解析失败"));
+    }
+
+    @Test
+    public void chatShouldRetryOnceWhenServerReturns5xx() {
+        // 第一次模拟 Ollama 瞬时 503，第二次返回成功
+        scriptedResponses.add(new Object[]{503, "{\"error\":\"model loading\"}"});
+        scriptedResponses.add(new Object[]{200, "{\"choices\":[{\"message\":{\"content\":\"恢复成功\"}}]}"});
+        ArkAiClient client = new ArkAiClient(RestClient.builder().build(), newProperties(""), objectMapper);
+        // 发起请求
+        Assertions.assertEquals(client.chat("系统", "用户"), "恢复成功");
+        // 共请求两次
+        Assertions.assertEquals(requestCount.get(), 2);
+    }
+
+    @Test
+    public void chatShouldRetryOnceWhenContentEmpty() {
+        // 第一次模拟模型偶发返回空正文，第二次返回正常内容
+        scriptedResponses.add(new Object[]{200, "{\"choices\":[{\"message\":{\"content\":\"\"}}]}"});
+        scriptedResponses.add(new Object[]{200, "{\"choices\":[{\"message\":{\"content\":\"非空解读\"}}]}"});
+        ArkAiClient client = new ArkAiClient(RestClient.builder().build(), newProperties(""), objectMapper);
+        // 发起请求
+        Assertions.assertEquals(client.chat("系统", "用户"), "非空解读");
+        // 共请求两次
+        Assertions.assertEquals(requestCount.get(), 2);
+    }
+
+    @Test
+    public void chatShouldRetryWithoutResponseFormatWhenRejected() {
+        // 第一次模拟服务不支持 response_format，第二次返回成功
+        scriptedResponses.add(new Object[]{400, "{\"error\":{\"message\":\"unknown field: response_format\"}}"});
+        scriptedResponses.add(new Object[]{200, "{\"choices\":[{\"message\":{\"content\":\"兼容成功\"}}]}"});
+        ArkAiClient client = new ArkAiClient(RestClient.builder().build(), newProperties(""), objectMapper);
+        // 发起请求
+        Assertions.assertEquals(client.chat("系统", "用户"), "兼容成功");
+        // 第二次请求不再携带 response_format
+        Assertions.assertFalse(readBody().has("response_format"));
+        Assertions.assertEquals(requestCount.get(), 2);
     }
 
     /**

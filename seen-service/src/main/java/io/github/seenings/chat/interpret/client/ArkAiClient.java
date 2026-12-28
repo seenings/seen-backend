@@ -25,6 +25,11 @@ import io.github.seenings.chat.interpret.config.ArkAiProperties;
 public class ArkAiClient {
 
     /**
+     * 单次解读最多尝试次数：瞬时失败（5xx、网络异常、空内容）自动重试一次。
+     */
+    static final int MAX_ATTEMPTS = 2;
+
+    /**
      * 底层 HTTP 客户端。
      */
     private final RestClient restClient;
@@ -71,34 +76,92 @@ public class ArkAiClient {
         if (!StringUtils.hasText(properties.getModel())) {
             throw new IllegalStateException("未配置 ARK_AI_MODEL，无法调用对话解读服务");
         }
-        // 组装 OpenAI 兼容请求体：默认关闭深度思考以把响应时间压到十几秒内
-        Map<String, Object> body = buildBody(systemPrompt, userPrompt, true);
-        String responseBody;
-        try {
-            // 发起请求
-            responseBody = postChat(baseUrl, body);
-        } catch (RestClientResponseException e) {
-            // 兼容不支持关闭思考参数的模型：返回 400 且错误信息与 thinking / reasoning_effort 有关时，去掉该参数重试一次
-            String errorBody = e.getResponseBodyAsString();
-            if (e.getStatusCode().value() == 400 && (containsIgnoreCase(errorBody, "thinking")
-                    || containsIgnoreCase(errorBody, "reasoning_effort"))) {
-                responseBody = postChat(baseUrl, buildBody(systemPrompt, userPrompt, false));
-            } else {
-                // 其他非 2xx：记录状态码与截断后的响应，便于排查但不含密钥
-                throw new IllegalStateException("大模型接口调用失败（HTTP " + e.getStatusCode().value() + "）："
-                        + abbreviate(e.getResponseBodyAsString(), 200), e);
+        // 默认关闭深度思考，让小模型把 token 全部用于输出解读 JSON
+        boolean disableThinking = true;
+        // 本地 Ollama 开启 JSON 模式，从模型层面约束输出合法 JSON
+        boolean jsonMode = isLocalEndpoint(baseUrl);
+        // 记录最后一次失败原因，重试耗尽后抛出
+        IllegalStateException lastFailure = null;
+        // 最多尝试两次，吸收大模型偶发空内容、5xx 与网络抖动
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            // 组装 OpenAI 兼容请求体
+            Map<String, Object> body = buildBody(systemPrompt, userPrompt, disableThinking, jsonMode);
+            try {
+                // 发起一次对话补全请求
+                String responseBody = postChat(baseUrl, body);
+                // 解析 choices[0].message.content
+                String content = extractContent(responseBody);
+                // 有正文即返回，去掉首尾空白
+                if (StringUtils.hasText(content)) {
+                    return content.trim();
+                }
+                // 空内容属于瞬时失败，记录原因后进入下一次尝试
+                lastFailure = new IllegalStateException("大模型返回内容为空，请稍后重试");
+            } catch (RestClientResponseException e) {
+                // 读取错误响应体与状态码
+                String errorBody = e.getResponseBodyAsString();
+                int status = e.getStatusCode().value();
+                // 兼容不支持关闭思考参数的模型：去掉该开关并立即重试
+                if (status == 400 && (containsIgnoreCase(errorBody, "thinking")
+                        || containsIgnoreCase(errorBody, "reasoning_effort"))) {
+                    disableThinking = false;
+                    if (attempt < MAX_ATTEMPTS) {
+                        // 保留最后一次失败原因，直接进入下一次尝试
+                        lastFailure = new IllegalStateException("大模型接口调用失败（HTTP " + status + "）："
+                                + abbreviate(errorBody, 200), e);
+                        continue;
+                    }
+                }
+                // 兼容不支持 JSON 模式的模型：去掉 response_format 后重试
+                if (status == 400 && containsIgnoreCase(errorBody, "response_format")) {
+                    jsonMode = false;
+                    if (attempt < MAX_ATTEMPTS) {
+                        // 保留最后一次失败原因，直接进入下一次尝试
+                        lastFailure = new IllegalStateException("大模型接口调用失败（HTTP " + status + "）："
+                                + abbreviate(errorBody, 200), e);
+                        continue;
+                    }
+                }
+                // 服务端 5xx 属于瞬时故障，允许重试一次
+                IllegalStateException wrapped = new IllegalStateException("大模型接口调用失败（HTTP " + status + "）："
+                        + abbreviate(errorBody, 200), e);
+                if (status >= 500 && attempt < MAX_ATTEMPTS) {
+                    // 记录服务端错误，等待下一次尝试
+                    lastFailure = wrapped;
+                    continue;
+                }
+                // 其余 4xx（如鉴权失败）无需重试，直接抛出
+                throw wrapped;
+            } catch (IllegalStateException e) {
+                // 响应解析失败、密钥缺失等确定性错误无需重试
+                throw e;
+            } catch (RuntimeException e) {
+                // 网络异常、超时等统一转换为可读错误并重试一次
+                IllegalStateException wrapped = new IllegalStateException("大模型接口调用异常：" + e.getMessage(), e);
+                if (attempt < MAX_ATTEMPTS) {
+                    // 记录网络异常，等待下一次尝试
+                    lastFailure = wrapped;
+                    continue;
+                }
+                // 重试耗尽，抛出最后一次网络异常
+                throw wrapped;
             }
-        } catch (RuntimeException e) {
-            // 网络异常、超时等统一转换为可读错误
-            throw new IllegalStateException("大模型接口调用异常：" + e.getMessage(), e);
         }
-        // 解析 choices[0].message.content
-        String content = extractContent(responseBody);
-        // 空内容视为失败，交由上层给出提示
-        if (!StringUtils.hasText(content)) {
-            throw new IllegalStateException("大模型返回内容为空，请稍后重试");
-        }
-        return content.trim();
+        // 重试耗尽仍无有效内容，抛出最后一次失败原因
+        throw lastFailure != null ? lastFailure : new IllegalStateException("大模型返回内容为空，请稍后重试");
+    }
+
+    /**
+     * 组装对话补全请求体（默认不启用 JSON 模式，供兼容测试使用）。
+     *
+     * @param systemPrompt    系统提示词
+     * @param userPrompt      用户提示词
+     * @param disableThinking 是否关闭深度思考
+     * @return 请求体
+     */
+    Map<String, Object> buildBody(String systemPrompt, String userPrompt, boolean disableThinking) {
+        // 委托给完整方法，默认不强制 JSON 模式
+        return buildBody(systemPrompt, userPrompt, disableThinking, false);
     }
 
     /**
@@ -107,9 +170,10 @@ public class ArkAiClient {
      * @param systemPrompt     系统提示词
      * @param userPrompt       用户提示词
      * @param disableThinking  是否关闭深度思考（火山方舟推理模型支持该开关，可显著缩短响应时间）
+     * @param jsonMode         是否启用 JSON 模式（Ollama 支持，强制输出合法 JSON）
      * @return 请求体
      */
-    Map<String, Object> buildBody(String systemPrompt, String userPrompt, boolean disableThinking) {
+    Map<String, Object> buildBody(String systemPrompt, String userPrompt, boolean disableThinking, boolean jsonMode) {
         // 使用 LinkedHashMap 保持字段顺序，便于排查请求日志
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", properties.getModel().trim());
@@ -119,8 +183,8 @@ public class ArkAiClient {
         ));
         body.put("temperature", 0.6);
         body.put("stream", false);
-        // 限制最大输出 token，解读 JSON 在 2000 token 内足够
-        body.put("max_tokens", 2000);
+        // 放宽输出上限到 3200 token，避免小模型长篇解读被截断导致 JSON 不完整
+        body.put("max_tokens", 3200);
         // 关闭深度思考：实测同一提示词可从约 80 秒缩短到约 12 秒
         if (disableThinking) {
             if (isLocalEndpoint(resolveBaseUrl())) {
@@ -131,6 +195,10 @@ public class ArkAiClient {
                 // 火山方舟推理模型使用 thinking.type=disabled 开关
                 body.put("thinking", Map.of("type", "disabled"));
             }
+        }
+        // 仅本地 Ollama 开启 JSON 模式，降低小模型输出畸形 JSON 的概率
+        if (jsonMode && isLocalEndpoint(resolveBaseUrl())) {
+            body.put("response_format", Map.of("type", "json_object"));
         }
         return body;
     }

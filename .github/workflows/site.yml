@@ -4,7 +4,6 @@ name: Publish Site Docs
 
 on:
   push:
-    branches: [ main, dev_chixh ]
     tags: [ 'v*' ]
   workflow_dispatch:
 

@@ -55,7 +55,8 @@ cd ~\IdeaProjects\seenings\seen-backend;
 ```
 
 > 说明：测试框架统一使用 Spring Boot 官方 `spring-boot-starter-test`（JUnit Jupiter），测试依赖与 `maven-surefire-plugin`
-> 版本由 `spring-boot-starter-parent` 管理；其余依赖与插件版本（poi、hutool、minio 等）统一定义在根 `pom.xml` 的 `<properties>`
+> 版本由 `spring-boot-starter-parent` 管理；其余依赖与插件版本（poi、hutool、minio 等）统一定义在根 `pom.xml` 的
+> `<properties>`
 > 与 `dependencyManagement`，各子模块只引用属性，不单独写版本号。版本号更新执行后检查变更，确认无误再提交。
 
 对话古文解读的大模型按运行环境切换：
@@ -64,7 +65,7 @@ cd ~\IdeaProjects\seenings\seen-backend;
   `http://localhost:11434/v1`、模型 `qwen3.5:0.8b`、`api-key` 留空，不发送 `Authorization`），需先启动本机 Ollama 并已拉取该模型（`
   ollama list` 确认）；本地无需配置下列 `ARK_AI_*` 环境变量。
 - **线上 / 预发（profile `chixuehuidocker`）**：走 Docker `shared` 网络内已运行的 Ollama 容器（容器名 `ollama`，镜像
-  `ollama/ollama:0.40.18`，端口 `11434`，由 `home-deploy/ai` 编排，需已拉取 `qwen3.5:0.8b`）；由容器 `env_file` 注入下列
+  `ollama/ollama:0.40.26`，端口 `11434`，由 `home-deploy/ai` 编排，需已拉取 `qwen3.5:0.8b`）；由容器 `env_file` 注入下列
   `ARK_AI_*` 环境变量（`ARK_AI_BASE_URL=http://ollama:11434/v1`、`ARK_AI_API_KEY_SEENING` 留空），修改后需重新创建对应容器生效。
 
 | 变量                     | 说明                                                                                       |
@@ -85,7 +86,7 @@ cd ~\IdeaProjects\seenings\seen-backend;
 
 ```powershell
 git add .;
-git commit -m "feat: 公司名称处理，增加邮箱验证 #113";
+git commit -m "feat: 多版本站点文档 #114";
 git pull origin main --rebase;
 $tag = "v$env:SEEN_VERSION";
 git tag -a $tag -m "发布版本 $env:SEEN_VERSION";
@@ -115,11 +116,11 @@ mvn clean source:jar-no-fork deploy -Dspring-boot.repackage.skip=true
 
 `gh-pages` 分支结构：
 
-| 路径 | 说明 |
-| --- | --- |
-| `/index.html` | 版本索引页，列出全部历史版本（最新版本高亮）及站点首页、API 文档、项目报告、测试报告入口 |
-| `/versions.json` | 版本清单（`latest` 与按版本号倒序的 `versions`），供页面内版本切换器读取 |
-| `/<version>/` | 指定版本的完整站点，包含 `apidocs/`、各模块报告与 `surefire.html` |
+| 路径             | 说明                                                                                     |
+|------------------|------------------------------------------------------------------------------------------|
+| `/index.html`    | 版本索引页，列出全部历史版本（最新版本高亮）及站点首页、API 文档、项目报告、测试报告入口 |
+| `/versions.json` | 版本清单（`latest` 与按版本号倒序的 `versions`），供页面内版本切换器读取                 |
+| `/<version>/`    | 指定版本的完整站点，包含 `apidocs/`、各模块报告与 `surefire.html`                        |
 
 所有版本页面顶部右侧会自动注入「文档版本」下拉框，可在不同版本间切换；历史版本目录会保留，不会因新版本发布被删除。
 首次从旧布局（根目录即单版本站点）升级时，`.github/scripts/publish_site.py` 会自动把根目录内容迁移到当前版本目录。

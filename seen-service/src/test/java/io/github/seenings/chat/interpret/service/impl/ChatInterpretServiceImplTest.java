@@ -381,4 +381,31 @@ public class ChatInterpretServiceImplTest {
         Assertions.assertFalse(ChatInterpretServiceImpl.coversLatestLine(List.of(truncated),
                 new DialogueLine("对方", "打算去逛公园")));
     }
+
+    @Test
+    public void interpretShouldRepairMalformedJsonWithoutRetry() {
+        // 生产常见畸形：overall 与 items 之间缺少逗号，且 source 裸值未加引号
+        String reply = "{\"overall\": \"双方都在试探\"\n\"items\":[{\"speaker\":\"我\",\"dialogue\":\"在吗\","
+                + "\"quote\":\"言念君子\",\"source\": 《诗经·秦风·小戎》第一章,"
+                + "\"translation\":\"想念君子\",\"interpretation\":\"试探\"}]}";
+        ChatInterpretServiceImpl service = newService(reply);
+        ChatInterpretResult result = service.interpret(new ChatInterpretRequest(List.of(new DialogueLine("我", "在吗"))));
+        // 容错清洗一次成功，无需额外请求
+        Assertions.assertEquals(callCount.get(), 1);
+        Assertions.assertEquals(result.overall(), "双方都在试探");
+        Assertions.assertEquals(result.items().size(), 1);
+        Assertions.assertEquals(result.items().get(0).source(), "《诗经·秦风·小戎》第一章");
+    }
+
+    @Test
+    public void interpretShouldRetryWithCompactPromptWhenJsonIrreparable() {
+        // 第一次返回无法修复的文本，第二次返回合法精简 JSON
+        replyQueue.set(List.of("这不是 JSON", "{\"overall\":\"精简重试成功\",\"items\":[]}"));
+        ChatInterpretServiceImpl service = newService("这不是 JSON");
+        ChatInterpretResult result = service.interpret(new ChatInterpretRequest(List.of(new DialogueLine("我", "在吗"))));
+        // 共调用模型两次，第二次使用精简约束
+        Assertions.assertEquals(callCount.get(), 2);
+        Assertions.assertEquals(result.overall(), "精简重试成功");
+        Assertions.assertTrue(capturedUserPrompt.get().contains("纯 JSON"));
+    }
 }
