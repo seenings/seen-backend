@@ -108,22 +108,34 @@ mvn clean source:jar-no-fork deploy -Dspring-boot.repackage.skip=true
 > armor 或 base64）、`GPG_PASSPHRASE`（私钥口令，无口令可留空）、`NEXUS_USERNAME`、`NEXUS_PASSWORD`。若 `GPG_PRIVATE_KEY`
 > 为空会直接报错提示，避免出现 `gpg: no valid OpenPGP data found`。
 
-## 三、站点文档发布
+## 三、站点文档发布（多版本）
 
-推送 `main` / `dev_chixh` 分支或 `v*` Tag 后，由 `.github/workflows/site.yml` 独立执行站点生成并发布到 `gh-pages`
+推送 `main` / `dev_chixh` 分支或 `v*` Tag 后，由 `.github/workflows/site.yml` 独立执行站点生成并按版本发布到 `gh-pages`
 （也可在 Actions 页面手动触发 `Publish Site Docs`）；该流程与 Maven Central 发布解耦，Central 配额不足或签名失败时不再影响文档更新。
 
-本地手动发布时在项目根目录依次执行：
+`gh-pages` 分支结构：
+
+| 路径 | 说明 |
+| --- | --- |
+| `/index.html` | 版本索引页，列出全部历史版本（最新版本高亮）及站点首页、API 文档、项目报告、测试报告入口 |
+| `/versions.json` | 版本清单（`latest` 与按版本号倒序的 `versions`），供页面内版本切换器读取 |
+| `/<version>/` | 指定版本的完整站点，包含 `apidocs/`、各模块报告与 `surefire.html` |
+
+所有版本页面顶部右侧会自动注入「文档版本」下拉框，可在不同版本间切换；历史版本目录会保留，不会因新版本发布被删除。
+首次从旧布局（根目录即单版本站点）升级时，`.github/scripts/publish_site.py` 会自动把根目录内容迁移到当前版本目录。
+
+本地生成与发布：
 
 ```powershell
-# 生成站点文档
+# 生成站点并组装 staging（需先 install 兄弟模块）
+./mvnw -DskipTests -Dspring-boot.repackage.skip=true install;
 ./mvnw site:site;
-
-# 在本地生成预览站点
 ./mvnw site:stage;
 
-# 发布站点到配置的 SCM 仓库
-./mvnw scm-publish:publish-scm;
+# 克隆 gh-pages 后执行多版本发布脚本（版本号从 pom 读取）
+$version = (./mvnw -q -DforceStdout help:evaluate -Dexpression=project.version);
+git clone --branch gh-pages https://github.com/seenings/seen-backend.git ../seen-backend-gh-pages;
+python .github/scripts/publish_site.py --staging target/staging --site-root ../seen-backend-gh-pages --version $version;
 ```
 
 > 单元测试报告：执行 `./mvnw test` 后，各模块会在 `target/site/surefire.html` 生成 Surefire HTML 测试报告（
