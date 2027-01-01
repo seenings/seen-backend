@@ -1,5 +1,6 @@
 package io.github.seenings.sys.config;
 
+import io.github.seenings.address.http.HttpAdminDivisionService;
 import io.github.seenings.address.http.HttpCityService;
 import io.github.seenings.address.http.HttpProvinceService;
 import lombok.AllArgsConstructor;
@@ -37,6 +38,16 @@ public class OtherAutoConfig {
     @Bean
     public HttpProvinceService httpProvinceService() {
         return httpServiceProxyFactoryBySeenOther.createClient(HttpProvinceService.class);
+    }
+
+    /**
+     * 行政区划主数据（民政部国家地名信息库口径，池老师出品）
+     *
+     * @return 接口
+     */
+    @Bean
+    public HttpAdminDivisionService httpAdminDivisionService() {
+        return httpServiceProxyFactoryBySeenOther.createClient(HttpAdminDivisionService.class);
     }
 
 

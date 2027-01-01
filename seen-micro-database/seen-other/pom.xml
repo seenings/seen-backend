@@ -17,5 +17,10 @@
             <scope>runtime</scope>
             <optional>true</optional>
         </dependency>
+        <!--行政区划主数据 Redis 版本化缓存：版本指针、子级列表与级联树（池老师出品）-->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
     </dependencies>
 </project>

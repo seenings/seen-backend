@@ -20,6 +20,8 @@
         <bouncycastle.version>1.87</bouncycastle.version>
         <!-- Commons Codec 版本：覆盖 Spring Boot BOM 管理的 1.22.1，修复 CVE-2026-119078（Critical 9.1）与 CVE-2026-124077（Medium） -->
         <commons-codec.version>1.23.0</commons-codec.version>
+        <!-- dnsjava 版本：覆盖 ZooKeeper 3.10.0 传递的 3.5.1，修复 CVE-2024-25638（High 8.9，DNS 应答记录未校验与查询相关性，可被跨域投毒） -->
+        <dnsjava.version>3.6.0</dnsjava.version>
         <!-- Flyway 版本：覆盖 Spring Boot 4.2.1 管理的 12.11.0，升级至最新稳定版 13.15.0（池老师出品） -->
         <flyway.version>13.15.0</flyway.version>
         <!-- Guava 版本：覆盖 Curator 传递的 32.0.0-jre，修复 GHSA-xxph-c9ww-hj94（High）反序列化漏洞 -->
@@ -147,6 +149,12 @@
                 <groupId>com.google.guava</groupId>
                 <artifactId>guava</artifactId>
                 <version>${guava.version}</version>
+            </dependency>
+            <!-- dnsjava 显式版本管理：优先级高于 ZooKeeper 3.10.0 传递的 3.5.1，修复 CVE-2024-25638（High 8.9，DNS 响应记录未校验查询相关性，可被跨域应答投毒） -->
+            <dependency>
+                <groupId>dnsjava</groupId>
+                <artifactId>dnsjava</artifactId>
+                <version>${dnsjava.version}</version>
             </dependency>
             <!--import 从前往后引用-->
             <dependency>

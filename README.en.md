@@ -60,6 +60,8 @@ Unless a feature cannot be implemented before launch, the existing technical arc
 1. Blockchain-style storage: retain the full history at a fine granularity;
 2. Temporal data storage: support data time travel (point-in-time query).
 
+The direct-connect Ministry of Civil Affairs administrative-division (National Place Name Information Bank publish page) + Redis cache design and residence/birthplace compatibility plan is documented in `docs/administrative-division-master-data-plan.md`; user requests read Redis only and degrade to legacy province/city data when the official site is unavailable.
+
 ### 5.3 Image Processing Rules
 
 1. WebP images are not compressed a second time;
@@ -98,6 +100,15 @@ When deploying middleware on an intranet, access control is enforced through cus
 3. Cache: `RedisCompanyNameCache` keeps the whole dictionary in the sorted set `seen:company:names` (score = rank weight) and always ensures a TTL (`cache-ttl-seconds`, default 691200 s); readers check key existence first, refill from MySQL under a lock when the key is missing/expired, and fall back to MySQL directly when Redis fails.
 4. User entry: `recordUserCompany` normalises and validates the name (≤100 chars, no angle brackets) and calls `ZADD` (no-op when present); when newly added or when Redis fails it persists asynchronously through `@Async("companyPersistExecutor")` using the idempotent `insertUserIfAbsent`, swallowing exceptions with logging so the API response is never affected.
 5. Configuration (`seen.company-config`, with matching environment variables): `hot-refresh-enabled` (`SEEN_COMPANY_HOT_REFRESH_ENABLED`), `hot-list-url` (`SEEN_COMPANY_HOT_LIST_URL`, can point to a reachable mirror), `hot-refresh-cron` (`SEEN_COMPANY_HOT_REFRESH_CRON`), `cache-ttl-seconds` (`SEEN_COMPANY_CACHE_TTL_SECONDS`), `suggest-limit` (`SEEN_COMPANY_SUGGEST_LIMIT`, default 10), `fetch-timeout-seconds` (`SEEN_COMPANY_FETCH_TIMEOUT_SECONDS`), `fetch-retry-times` (`SEEN_COMPANY_FETCH_RETRY_TIMES`), `fetch-retry-interval-millis` (`SEEN_COMPANY_FETCH_RETRY_INTERVAL_MILLIS`), `render-url` (`SEEN_COMPANY_RENDER_URL`, disabled when empty, supports the `{url}` placeholder), `render-timeout-seconds` (`SEEN_COMPANY_RENDER_TIMEOUT_SECONDS`, default 60).
+
+### 5.9 MySQL Database Splitting (Gradual Rollout)
+
+1. `scripts/db-split/ownership.json` is the single ownership manifest: 59 tables and 10 service schemas. `seen-service` owns only login, agreement and company-dictionary tables; `user_info` belongs to `seen-user`, `voice`/`file` to `seen-file`, and `tag_parent` to `seen-article`.
+2. Each microservice has `db/migration-split/V1__baseline.sql`. Flyway is disabled by default for legacy `seen` compatibility. After importing historical data, set `SEEN_FLYWAY_BASELINE_VERSION=1`; use 0 for an empty database. For `seen-service`, set `SEEN_FLYWAY_LOCATIONS=classpath:db/migration-split` and `SEEN_SQL_INIT_MODE=never` to disable legacy full-schema initialisation.
+3. `scripts/db-split/mysql_split.py` provides read-only inspection, per-service export, empty-schema import, per-table fingerprint verification and grant-SQL generation. It never deletes the old schema and does not perform a production cutover by default.
+4. Current blockers: `seen-service` still reads `user_info`, `voice`, `file` and `tag_parent` directly. These must become service calls or explicitly authorised read-only access before strict one-service/one-database mode is enabled. A full scan found no native SQL JOIN or cross-table `@Transactional`.
+
+池老师出品
 
 ## 6 Native Image (GraalVM Native) Support
 

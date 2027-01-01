@@ -1,0 +1,62 @@
+{
+  "@author": "池老师",
+  "source_schema": "seen",
+  "services": {
+    "seen-user": {
+      "schema": "seen_user",
+      "tables": ["user", "user_info", "user_alias_name", "user_auth", "user_birth_place", "user_birthday", "user_current_residence", "user_income", "user_main_photo", "user_marital", "user_sex", "user_stature", "user_weight", "user_work_company", "user_work_position", "work_position", "focus_user", "thumb_user"],
+      "seed_tables": ["work_position"]
+    },
+    "seen-chat": {
+      "schema": "seen_chat",
+      "tables": ["chat_history", "chat_user", "user_apply", "user_apply_agree", "user_apply_look", "user_apply_refuse", "user_apply_trade"],
+      "seed_tables": []
+    },
+    "seen-coin": {
+      "schema": "seen_coin",
+      "tables": ["coin_account", "coin_account_balance", "coin_account_user", "coin_balance", "coin_book", "coin_sys_account_balance", "coin_trade", "coin_transfer", "trade_and_busi"],
+      "seed_tables": ["coin_account"]
+    },
+    "seen-article": {
+      "schema": "seen_article",
+      "tables": ["text", "tag", "tag_need", "tag_parent", "tag_user", "user_introduce", "user_introduce_photo", "user_introduce_photo_to_photo"],
+      "seed_tables": ["tag", "tag_parent"]
+    },
+    "seen-file": {
+      "schema": "seen_file",
+      "tables": ["file", "file_content", "photo", "voice"],
+      "seed_tables": []
+    },
+    "seen-school": {
+      "schema": "seen_school",
+      "tables": ["educational", "school", "school_graduate", "student_info"],
+      "seed_tables": ["school"]
+    },
+    "seen-busi": {
+      "schema": "seen_busi",
+      "tables": ["busi", "busi_register"],
+      "seed_tables": []
+    },
+    "seen-middle": {
+      "schema": "seen_middle",
+      "tables": ["middle_user_recommend"],
+      "seed_tables": []
+    },
+    "seen-other": {
+      "schema": "seen_other",
+      "tables": ["city", "province"],
+      "seed_tables": ["city", "province"]
+    },
+    "seen-service": {
+      "schema": "seen_service",
+      "tables": ["sms_code", "email_code", "user_agreement_consent", "company_name"],
+      "seed_tables": []
+    }
+  },
+  "blocking_cross_schema_reads": [
+    {"service": "seen-service", "table": "user_info", "owner": "seen-user", "java": "io.github.seenings.info.service.impl.InfoServiceImpl"},
+    {"service": "seen-service", "table": "voice", "owner": "seen-file", "java": "io.github.seenings.voice.service.impl.VoiceServiceImpl"},
+    {"service": "seen-service", "table": "file", "owner": "seen-file", "java": "io.github.seenings.voice.service.impl.VoiceServiceImpl"},
+    {"service": "seen-service", "table": "tag_parent", "owner": "seen-article", "java": "io.github.seenings.zone.service.impl.TagParentServiceImpl"}
+  ]
+}

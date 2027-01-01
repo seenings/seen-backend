@@ -22,7 +22,9 @@ import io.github.seenings.work.service.impl.UserIncomePOServiceImpl;
 import io.github.seenings.work.service.impl.UserWorkCompanyPOServiceImpl;
 import io.github.seenings.work.service.impl.UserWorkPositionPOServiceImpl;
 import io.github.seenings.work.service.impl.WorkPositionPOServiceImpl;
+import io.github.seenings.info.service.impl.UserAddressCodeMapper;
 import org.jooq.DSLContext;
+import org.mockito.Mockito;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
 import org.junit.jupiter.api.AfterAll;
@@ -57,8 +59,8 @@ public class UserJooqTest {
         dsl.execute("create table user_auth (id int auto_increment primary key, user_id bigint, auth_status int, update_time timestamp)");
         dsl.execute("create table user_alias_name (id int auto_increment primary key, user_id bigint, alias_name varchar(40), update_time timestamp)");
         dsl.execute("create table user_birthday (id int auto_increment primary key, user_id bigint, year int, month int, day int, update_time timestamp)");
-        dsl.execute("create table user_birth_place (id int auto_increment primary key, user_id bigint, province_id int, city_id int, update_time timestamp)");
-        dsl.execute("create table user_current_residence (id int auto_increment primary key, user_id bigint, province_id int, city_id int, update_time timestamp)");
+        dsl.execute("create table user_birth_place (id int auto_increment primary key, user_id bigint, province_id int, city_id int, province_code varchar(6), city_code varchar(6), township_code varchar(9), update_time timestamp)");
+        dsl.execute("create table user_current_residence (id int auto_increment primary key, user_id bigint, province_id int, city_id int, province_code varchar(6), city_code varchar(6), township_code varchar(9), update_time timestamp)");
         dsl.execute("create table user_marital (id int auto_increment primary key, user_id bigint, marital_status int, update_time timestamp)");
         dsl.execute("create table user_sex (id int auto_increment primary key, user_id bigint, sex int, update_time timestamp)");
         dsl.execute("create table user_stature (id int auto_increment primary key, user_id bigint, stature_cm int, update_time timestamp)");
@@ -143,12 +145,22 @@ public class UserJooqTest {
 
     @Test
     public void testBirthPlaceAndResidence() {
-        UserBirthPlacePOServiceImpl birth = new UserBirthPlacePOServiceImpl(dsl);
+        UserAddressCodeMapper mapper = Mockito.mock(UserAddressCodeMapper.class);
+        Mockito.when(mapper.provinceCodeToProvinceId("440000")).thenReturn(44);
+        Mockito.when(mapper.cityCodeToCityId("440300")).thenReturn(4403);
+        UserBirthPlacePOServiceImpl birth = new UserBirthPlacePOServiceImpl(dsl, mapper);
         assertTrue(birth.set(4L, 44, 4403));
         assertEquals(birth.userIdToProvinceId(Set.of(4L)).get(4L), Integer.valueOf(44));
         assertEquals(birth.userIdToCityId(Set.of(4L)).get(4L), Integer.valueOf(4403));
 
-        UserCurrentResidencePOServiceImpl residence = new UserCurrentResidencePOServiceImpl(dsl);
+        // 新版行政区划代码保存：双写旧 ID 并写 code 列（池老师出品）
+        assertTrue(birth.setByCode(4L, "440000", "440300"));
+        assertEquals(birth.userIdToProvinceCode(Set.of(4L)).get(4L), "440000");
+        assertEquals(birth.userIdToCityCode(Set.of(4L)).get(4L), "440300");
+        // 非法代码直接拒绝
+        assertFalse(birth.setByCode(4L, "44030", "440300"));
+
+        UserCurrentResidencePOServiceImpl residence = new UserCurrentResidencePOServiceImpl(dsl, mapper);
         assertTrue(residence.set(5L, 44, 4403));
         assertEquals(residence.userIdToCityId(Set.of(5L)).get(5L), Integer.valueOf(4403));
         assertTrue(residence.currentResidenceCityToUserId(4403, 1, 10).contains(5L));
@@ -249,7 +261,8 @@ public class UserJooqTest {
         assertTrue(marital.set(12L, MaritalStatus.UNMARRIED));
         assertTrue(marital.maritalStatusToUserId(MaritalStatus.UNMARRIED, 0, 10).contains(12L));
 
-        UserCurrentResidencePOServiceImpl residence = new UserCurrentResidencePOServiceImpl(dsl);
+        // 现居地服务构造同样需要映射器；本测试不涉及 code 写入，用默认 Mock（池老师出品）
+        UserCurrentResidencePOServiceImpl residence = new UserCurrentResidencePOServiceImpl(dsl, Mockito.mock(UserAddressCodeMapper.class));
         assertTrue(residence.set(12L, 44, 4403));
         assertTrue(residence.currentResidenceCityToUserId(4403, 0, 10).contains(12L));
 

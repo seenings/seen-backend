@@ -182,7 +182,17 @@ public class SelfInfoController {
         List<String> birthPlace = cn.hutool.core.collection.CollUtil.newArrayList(birthPlaceProvinceId, birthPlaceCityId).stream().map(NumberUtils::intToString).collect(Collectors.toList());
         Integer maritalStatus = httpUserMaritalService.userIdToMaritalStatus(Collections.singleton(userId)).get(userId);
 
-        BasicInformation result = new BasicInformation(aliasName, birthDate, sex, stature, weight, currentResidence, birthPlace, maritalStatus);
+        // 新版行政区划代码：未保存过新版代码的用户返回 null，前端据此提示确认更新（池老师出品）
+        String currentResidenceProvinceCode = httpUserCurrentResidenceService.userIdToProvinceCode(Collections.singleton(userId)).get(userId);
+        String currentResidenceCityCode = httpUserCurrentResidenceService.userIdToCityCode(Collections.singleton(userId)).get(userId);
+        String birthPlaceProvinceCode = httpUserBirthPlaceService.userIdToProvinceCode(Collections.singleton(userId)).get(userId);
+        String birthPlaceCityCode = httpUserBirthPlaceService.userIdToCityCode(Collections.singleton(userId)).get(userId);
+        List<String> currentResidenceCodes = currentResidenceProvinceCode == null || currentResidenceCityCode == null
+                ? null : cn.hutool.core.collection.CollUtil.newArrayList(currentResidenceProvinceCode, currentResidenceCityCode);
+        List<String> birthPlaceCodes = birthPlaceProvinceCode == null || birthPlaceCityCode == null
+                ? null : cn.hutool.core.collection.CollUtil.newArrayList(birthPlaceProvinceCode, birthPlaceCityCode);
+
+        BasicInformation result = new BasicInformation(aliasName, birthDate, sex, stature, weight, currentResidence, birthPlace, maritalStatus, currentResidenceCodes, birthPlaceCodes);
         return ResUtils.ok(result);
     }
 

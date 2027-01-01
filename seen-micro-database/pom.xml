@@ -31,6 +31,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-jooq</artifactId>
         </dependency>
+        <!-- 分库后每个微服务独立执行本模块的 Flyway 基线；默认关闭以兼容旧 seen 单库 -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
         <!--Spring Boot 官方测试套件（JUnit Jupiter + AssertJ + Mockito + Spring Test，版本由 Spring Boot 统一管理）-->
         <dependency>
             <groupId>org.springframework.boot</groupId>

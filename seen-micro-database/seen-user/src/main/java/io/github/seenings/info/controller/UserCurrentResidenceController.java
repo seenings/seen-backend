@@ -45,4 +45,20 @@ public class UserCurrentResidenceController implements HttpUserCurrentResidenceS
             int current, int size) {
         return userCurrentResidenceService.currentResidenceCityToUserId(cityId, current, size);
     }
+
+    @Override
+    public boolean setByCode(Long userId, String provinceCode, String cityCode) {
+        // 新版行政区划代码保存入口：双写旧 ID 兼容（池老师出品）
+        return userCurrentResidenceService.setByCode(userId, provinceCode, cityCode);
+    }
+
+    @Override
+    public Map<Long, String> userIdToProvinceCode(Set<Long> userIds) {
+        return userCurrentResidenceService.userIdToProvinceCode(userIds);
+    }
+
+    @Override
+    public Map<Long, String> userIdToCityCode(Set<Long> userIds) {
+        return userCurrentResidenceService.userIdToCityCode(userIds);
+    }
 }

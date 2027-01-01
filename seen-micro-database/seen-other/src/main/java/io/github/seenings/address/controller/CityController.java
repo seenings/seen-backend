@@ -21,4 +21,10 @@ public class CityController implements HttpCityService {
     public Map<Integer, String> idToName(Set<Integer> ids) {
         return cityService.idToName(ids);
     }
+
+    @Override
+    public Map<String, Integer> cityCodeToCityId(Set<String> cityCodes) {
+        // 新版 6 位法定代码映射旧 city 表自增 ID（池老师出品）
+        return cityService.cityCodeToCityId(cityCodes);
+    }
 }

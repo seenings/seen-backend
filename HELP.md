@@ -195,3 +195,45 @@ target/seen-backend
 ```powershell
 ./mvnw -pl seen-service -am test -Dtest="CompanyNameUtilTest,CompanyHotListParserTest,CompanyHotListFetcherTest,RedisCompanyNameCacheTest,CompanyNameServiceImplTest,AsyncCompanyNameWriterTest,CompanyHotListSchedulerTest,CompanyNameControllerTest,MailSenderConfigTest,AgreementFlywayMigrationTest" -DfailIfNoTests=false
 ```
+
+## 七、MySQL 分库工具验证
+
+```powershell
+# 工具单测，不连接数据库
+python -m unittest discover -s scripts/db-split/tests -v
+
+# 重新生成分库基线后，检查没有显式旧库前缀
+python scripts/db-split/generate_baselines.py
+
+# 只读盘点源表（密码使用 MYSQL_PWD 环境变量）
+python scripts/db-split/mysql_split.py inspect
+
+# 导出到新的空目录；该目录不得已有文件
+python scripts/db-split/mysql_split.py export --output D:\backup\seen-split
+
+# 导入仅允许尚不存在的目标空库，并需显式 --yes
+python scripts/db-split/mysql_split.py import --input D:\backup\seen-split --yes
+
+# 核对行数、主键范围与结构指纹；不一致时退出码为 1
+python scripts/db-split/mysql_split.py verify
+
+# 生成授权 SQL，不执行；由 DBA 审核后手动运行
+python scripts/db-split/mysql_split.py grant-sql --password-env SEEN_DB_PASSWORD
+```
+
+回滚：保留旧 `seen` 库只读，将各进程的 `SEEN_DB_SCHEMA`、`SEEN_DB_URL`、`SEEN_DB_USERNAME`、`SEEN_DB_PASSWORD` 恢复为旧值并重启；导入新库后产生的增量数据必须另行回迁，不能仅切配置。未完成 `seen-service` 四个跨库直读表改造前，不得启用严格分库。
+
+## 八、行政区划直连与 Redis 缓存验证
+
+```powershell
+# 行政区划直连与缓存稳定性单元测试（校验闸门、缓存优先、失败保留旧版本）
+./mvnw -pl seen-micro-database/seen-other -am test -Dtest="AdminDivisionCodeUtilTest,AdminDivisionValidatorTest,AdminDivisionTreeBuilderTest,AdminDivisionRefreshServiceTest,AdminDivisionServiceImplTest" -DfailIfNoTests=false
+
+# 前端新旧地址兼容工具单测
+cd ../seen-font-end
+npx vitest run src/test/ts/admin-division-util.spec.ts
+```
+
+运维开关（在 `seen-other` 进程环境变量设置）：`SEEN_ADMIN_DIVISION_ENABLED`、`SEEN_ADMIN_DIVISION_FETCH_ENABLED`、`SEEN_ADMIN_DIVISION_SOURCE_TABLE`（为空自动解析发布页）、`SEEN_ADMIN_DIVISION_TIMEOUT_SECONDS`、`SEEN_ADMIN_DIVISION_FAILURE_COOLDOWN_SECONDS`。置 `SEEN_ADMIN_DIVISION_ENABLED=false` 可整体验证旧版省市回退。
+
+池老师出品

@@ -1,6 +1,9 @@
 spring:
   application:
     name: seen-service
+  # jOOQ 方言显式固定为 MySQL：避免启动时数据库尚未就绪导致方言探测失败回退 DEFAULT，渲染出 MySQL 不支持的 returning 语法
+  jooq:
+    sql-dialect: mysql
   profiles:
     active: chixuehui
   # 邮箱验证码 SMTP 配置：默认 163 邮箱（发件人必须与授权账号一致），密码只从环境变量读取
@@ -21,18 +24,18 @@ spring:
     init:
       data-locations:
         - classpath*:sql/data/*.sql
-      mode: always
+      # 分库后旧全库初始化默认关闭（种子数据由各服务 migration-split 的 V2 种子脚本负责）；回滚旧库设 SEEN_SQL_INIT_MODE=always
+      mode: ${SEEN_SQL_INIT_MODE:never}
       schema-locations:
         - classpath*:sql/schema/*.sql
   # Flyway 数据库迁移：表结构脚本在 db/migration，P2 旧数据换算脚本单独放 db/migration-p2，避免 H2 单测误执行
   # 已有库首次启动时以版本 0 建基线后再执行 V1；V2 随 seen-service 启动自动执行一次，保证换算幂等
-  # 本地 chixuehui profile 在 local-config/common-chixuehui.yml 覆盖 locations 为仅 db/migration：
-  # 本地库已在 P2.1 清库重灌为 UTC 语义，不执行线上/预发专属的 V2 旧数据换算
   flyway:
     enabled: true
-    locations: classpath:db/migration,classpath:db/migration-p2
+    # 默认只迁移 seen_service 四张表的独立目录；回滚旧 seen 库时用 SEEN_FLYWAY_LOCATIONS 指回 db/migration
+    locations: ${SEEN_FLYWAY_LOCATIONS:classpath:db/migration-split}
     baseline-on-migrate: true
-    baseline-version: 0
+    baseline-version: ${SEEN_FLYWAY_BASELINE_VERSION:0}
     validate-on-migrate: true
 # 大模型配置（OpenAI 兼容端点，默认走本机 Ollama；保留 ARK_AI_* 环境变量名兼容旧部署，线上见 D:\Users\CXH\data\secret\.env.secret.txt）
 seen:
@@ -83,6 +86,10 @@ spring:
     activate:
       on-profile: chixuehui
     import: file:C:\Users\chixu\IdeaProjects\seenings/local-config/common-chixuehui.yml
+  # 分库切换：seen-service 默认连接 seen_service 库；回滚旧 seen 库时用 SEEN_DB_URL 覆盖即可
+  datasource:
+    url: ${SEEN_DB_URL:jdbc:mysql://localhost:3306/seen_service?createDatabaseIfNotExist=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}
+    username: ${SEEN_DB_USERNAME:root}
 server:
   port: 10081
 ---
@@ -91,6 +98,11 @@ spring:
     activate:
       on-profile: chixuehuidocker
     import: file:/deploy/chixuehuidocker/common-chixuehuidocker.yml
+  # 分库切换：seen-service 默认连接 seen_service 库；回滚旧 seen 库时用 SEEN_DB_URL 覆盖即可
+  datasource:
+    url: ${SEEN_DB_URL:jdbc:mysql://chixuehuidocker-mysql:3306/seen_service?createDatabaseIfNotExist=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}
+    username: ${SEEN_DB_USERNAME:root}
+    password: ${SEEN_DB_PASSWORD:${CHIXUEHUIDOCKER_MYSQL_PASSWORD}}
 ---
 spring:
   config:

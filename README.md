@@ -60,6 +60,8 @@
 1. 区块链式存储：小粒度完整留存全量历史数据；
 2. 时态数据存储方案：支持数据时间回溯。
 
+民政部行政区划直连（国家地名信息库发布页）＋ Redis 缓存及居住地/出生地新旧兼容方案见 `docs/administrative-division-master-data-plan.md`；用户侧只读 Redis，源站异常自动降级旧版省市。
+
 ### 5.3 图片处理规范
 
 1. WebP 格式图片不做二次压缩；
@@ -98,6 +100,15 @@
 3. 缓存：`RedisCompanyNameCache` 以 ZSet `seen:company:names` 存全量词库（分数为热度），写入时保证键有 TTL（`cache-ttl-seconds`，默认 691200 秒）；读路径先判断键是否存在，缺失/过期时加锁从 MySQL 全量重建，Redis 异常时直接查询 MySQL；
 4. 用户录入：`recordUserCompany` 归一化并校验长度（≤100，不含尖括号）后 `ZADD`（已存在则不新增），新写入或 Redis 异常时通过 `@Async("companyPersistExecutor")` 线程池异步调用 `insertUserIfAbsent` 幂等落库，异常只记日志不影响接口返回；
 5. 配置项（`seen.company-config`，支持同名环境变量）：`hot-refresh-enabled`（`SEEN_COMPANY_HOT_REFRESH_ENABLED`）、`hot-list-url`（`SEEN_COMPANY_HOT_LIST_URL`，可指向可访问的镜像地址）、`hot-refresh-cron`（`SEEN_COMPANY_HOT_REFRESH_CRON`）、`cache-ttl-seconds`（`SEEN_COMPANY_CACHE_TTL_SECONDS`）、`suggest-limit`（`SEEN_COMPANY_SUGGEST_LIMIT`，默认 10）、`fetch-timeout-seconds`（`SEEN_COMPANY_FETCH_TIMEOUT_SECONDS`）、`fetch-retry-times`（`SEEN_COMPANY_FETCH_RETRY_TIMES`）、`fetch-retry-interval-millis`（`SEEN_COMPANY_FETCH_RETRY_INTERVAL_MILLIS`）、`render-url`（`SEEN_COMPANY_RENDER_URL`，为空不启用，支持 `{url}` 占位符）、`render-timeout-seconds`（`SEEN_COMPANY_RENDER_TIMEOUT_SECONDS`，默认 60）。
+
+### 5.9 MySQL 分库管理（灰度能力）
+
+1. 唯一表归属清单为 `scripts/db-split/ownership.json`，共 59 张表、10 个服务库；`seen-service` 仅拥有登录、协议和公司词库四张表，`user_info` 归 `seen-user`，`voice`/`file` 归 `seen-file`，`tag_parent` 归 `seen-article`。
+2. 各微服务新增 `db/migration-split/V1__baseline.sql`，Flyway 开关默认关闭以兼容旧 `seen` 单库；历史数据导入后将 `SEEN_FLYWAY_BASELINE_VERSION` 设为 1，空库使用 0 创建基线。`seen-service` 通过 `SEEN_FLYWAY_LOCATIONS=classpath:db/migration-split` 和 `SEEN_SQL_INIT_MODE=never` 停止旧全库初始化。
+3. `scripts/db-split/mysql_split.py` 提供只读盘点、按服务导出、空库导入、逐表指纹核对和授权 SQL 生成；不删除旧库，默认不执行生产切库。
+4. 当前阻塞项：`seen-service` 仍直接读取 `user_info`、`voice`、`file`、`tag_parent`，必须改为服务间接口或明确只读数据权限后才能激活严格一服务一库；全量扫描未发现原生 SQL JOIN 或 `@Transactional` 跨表事务。
+
+池老师出品
 
 ## 6 原生镜像（GraalVM Native）支持
 

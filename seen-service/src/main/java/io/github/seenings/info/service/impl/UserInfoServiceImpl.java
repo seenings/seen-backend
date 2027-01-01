@@ -148,13 +148,26 @@ public class UserInfoServiceImpl implements UserInfoService {
         List<String> currentResidence = basicInformation.currentResidence();
         List<String> birthPlace = basicInformation.birthPlace();
         Integer maritalStatus = basicInformation.maritalStatus();
+        List<String> currentResidenceCodes = basicInformation.currentResidenceCodes();
+        List<String> birthPlaceCodes = basicInformation.birthPlaceCodes();
         httpUserAliasNameService.set(userId, aliasName);
         httpUserBirthdayService.set(userId, birthDate.getYear(), birthDate.getMonthValue(), birthDate.getDayOfMonth());
         httpUserSexService.set(userId, UserEnumUtils.indexToSexEnum(sex));
         httpUserStatureService.set(userId, stature);
         httpUserWeightService.set(userId, weight);
-        httpUserCurrentResidenceService.set(userId, StrUtils.stringToInt(currentResidence.get(0)), StrUtils.stringToInt(currentResidence.get(1)));
-        httpUserBirthPlaceService.set(userId, StrUtils.stringToInt(birthPlace.get(0)), StrUtils.stringToInt(birthPlace.get(1)));
+        // 新版行政区划代码优先：前端传代码时按代码双写保存（池老师出品）
+        if (currentResidenceCodes != null && currentResidenceCodes.size() >= 2) {
+            httpUserCurrentResidenceService.setByCode(userId, currentResidenceCodes.get(0), currentResidenceCodes.get(1));
+        } else {
+            // 兼容旧版数据：继续按旧省/市自增 ID 保存
+            httpUserCurrentResidenceService.set(userId, StrUtils.stringToInt(currentResidence.get(0)), StrUtils.stringToInt(currentResidence.get(1)));
+        }
+        if (birthPlaceCodes != null && birthPlaceCodes.size() >= 2) {
+            // 出生地同样按新版代码双写保存
+            httpUserBirthPlaceService.setByCode(userId, birthPlaceCodes.get(0), birthPlaceCodes.get(1));
+        } else {
+            httpUserBirthPlaceService.set(userId, StrUtils.stringToInt(birthPlace.get(0)), StrUtils.stringToInt(birthPlace.get(1)));
+        }
         httpUserMaritalService.set(userId, maritalStatus);
     }
 

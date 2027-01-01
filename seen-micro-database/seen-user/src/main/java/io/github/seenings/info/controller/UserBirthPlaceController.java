@@ -42,4 +42,26 @@ public class UserBirthPlaceController implements HttpUserBirthPlaceService {
             @RequestParam("cityId") Integer cityId) {
         return userBirthPlaceService.set(userId, provinceId, cityId);
     }
+
+    @Override
+    @PostMapping("set-by-code")
+    public boolean setByCode(
+            @RequestParam("userId") Long userId,
+            @RequestParam("provinceCode") String provinceCode,
+            @RequestParam("cityCode") String cityCode) {
+        // 新版行政区划代码保存入口：双写旧 ID 兼容（池老师出品）
+        return userBirthPlaceService.setByCode(userId, provinceCode, cityCode);
+    }
+
+    @Override
+    @PostMapping("user-id-to-province-code")
+    public Map<Long, String> userIdToProvinceCode(@RequestBody Set<Long> userIds) {
+        return userBirthPlaceService.userIdToProvinceCode(userIds);
+    }
+
+    @Override
+    @PostMapping("user-id-to-city-code")
+    public Map<Long, String> userIdToCityCode(@RequestBody Set<Long> userIds) {
+        return userBirthPlaceService.userIdToCityCode(userIds);
+    }
 }

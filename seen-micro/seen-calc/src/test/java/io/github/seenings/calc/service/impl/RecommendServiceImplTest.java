@@ -91,6 +91,22 @@ public class RecommendServiceImplTest {
             public List<Long> currentResidenceCityToUserId(Integer cityId, int current, int size) {
                 return Collections.emptyList();
             }
+
+            @Override
+            public boolean setByCode(Long userId, String provinceCode, String cityCode) {
+                // 新版行政区划代码保存：本测试不涉及，空实现（池老师出品）
+                return true;
+            }
+
+            @Override
+            public Map<Long, String> userIdToProvinceCode(Set<Long> userIds) {
+                return Collections.emptyMap();
+            }
+
+            @Override
+            public Map<Long, String> userIdToCityCode(Set<Long> userIds) {
+                return Collections.emptyMap();
+            }
         };
 
         HttpMiddleUserRecommendService middle = new HttpMiddleUserRecommendService() {
